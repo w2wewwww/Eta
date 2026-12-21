@@ -18,6 +18,26 @@ import org.junit.Test
 
 class AgentModelRetryTest {
     @Test
+    fun configuredRetryCountSupportsDisabledAndMaximumValues() {
+        var calls = 0
+        val noRetries = AgentModelRetry(maxRetries = 0) { _, _ -> fail("重试次数为 0 时不应等待或重试") }
+        assertThrows(AgentModelFailure::class.java) {
+            complete(noRetries, provider { _, _ -> calls++; throw SocketTimeoutException("timeout") })
+        }
+        assertEquals(1, calls)
+
+        val delays = mutableListOf<Long>()
+        val tenRetries = AgentModelRetry(maxRetries = 10) { _, delay -> delays += delay }
+        calls = 0
+        val failure = assertThrows(AgentModelFailure::class.java) {
+            complete(tenRetries, provider { _, _ -> calls++; throw SocketTimeoutException("timeout") })
+        }
+        assertEquals(11, calls)
+        assertEquals(10, delays.size)
+        assertTrue(failure.message.orEmpty().contains("已重试 10 次"))
+    }
+
+    @Test
     fun retriesAreBoundedAndBackoffIsPerModelRound() {
         val delays = mutableListOf<Long>()
         val retry = AgentModelRetry { _, delay -> delays += delay }

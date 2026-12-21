@@ -73,6 +73,8 @@ internal object AgentModelClient {
                         Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
                     thinkingEnabled = effort.enablesReasoning,
                     reasoningEffort = effort,
+                    modelRequestRetries = Prefs.modelRequestRetries(),
+                    runTimeoutMinutes = Prefs.runTimeoutMinutes(),
                     autoCompactionEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
                     subagentTools = Prefs.isEnabled(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
                 )
@@ -104,6 +106,8 @@ internal object AgentModelClient {
                 Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
             thinkingEnabled = defaultEffort.enablesReasoning,
             reasoningEffort = defaultEffort,
+            modelRequestRetries = Prefs.modelRequestRetries(),
+            runTimeoutMinutes = Prefs.runTimeoutMinutes(),
         )
     }
 
@@ -275,6 +279,7 @@ internal object AgentModelClient {
             runController = runController,
             traceFormatter = traceFormatter,
             onEvent = onEvent,
+            modelRetry = AgentModelRetry(maxRetries = config.modelRequestRetries),
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
             initialSupplementIndex = initialSupplementIndex,
@@ -307,6 +312,12 @@ internal object AgentModelClient {
     }
 
     private fun ModelConfig.validate() {
+        require(modelRequestRetries in Prefs.MIN_MODEL_REQUEST_RETRIES..Prefs.MAX_MODEL_REQUEST_RETRIES) {
+            "模型请求重试次数必须在 ${Prefs.MIN_MODEL_REQUEST_RETRIES}-${Prefs.MAX_MODEL_REQUEST_RETRIES} 之间"
+        }
+        require(runTimeoutMinutes in Prefs.MIN_RUN_TIMEOUT_MINUTES..Prefs.MAX_RUN_TIMEOUT_MINUTES) {
+            "Agent 运行超时必须在 ${Prefs.MIN_RUN_TIMEOUT_MINUTES}-${Prefs.MAX_RUN_TIMEOUT_MINUTES} 分钟之间"
+        }
         require(baseUrl.isNotBlank()) {
             AppStrings.get(R.string.model_err_base_url_required, "请先配置 API 地址")
         }
@@ -383,6 +394,8 @@ internal object AgentModelClient {
         val apiKey: String,
         val model: String,
         val modelDisplayName: String = "",
+        val modelRequestRetries: Int = Prefs.DEFAULT_MODEL_REQUEST_RETRIES,
+        val runTimeoutMinutes: Int = Prefs.DEFAULT_RUN_TIMEOUT_MINUTES,
         val contextWindow: Int? = null,
         val maxOutputTokens: Int? = null,
         val supportsImageInput: Boolean = true,

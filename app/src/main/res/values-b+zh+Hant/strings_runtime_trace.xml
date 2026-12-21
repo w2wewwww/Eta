@@ -725,6 +725,7 @@
 
     <!-- AgentRuntime errors & details -->
     <string name="runtime_err_stopped">已停止</string>
+    <string name="runtime_err_timeout">Agent Runtime 執行逾時（%1$d 分鐘）</string>
     <string name="runtime_err_service_stopped">Agent Runtime 服務已停止</string>
     <string name="runtime_err_missing_body">Agent Runtime 請求缺少訊息主體</string>
     <string name="runtime_err_invalid_format">Agent Runtime 請求格式無效</string>

@@ -49,6 +49,22 @@ class PrefsDefaultsTest {
             ),
             Prefs.Keys.LOCAL_AGENT_KEYS,
         )
+        assertEquals(
+            setOf(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES),
+            Prefs.Keys.LOCAL_AGENT_INTEGER_KEYS,
+        )
+    }
+
+    @Test
+    fun agentIntegerSettingsUseDistinctDefaultsAndClampToSupportedRanges() {
+        assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, Prefs.modelRequestRetries(null))
+        assertEquals(Prefs.DEFAULT_RUN_TIMEOUT_MINUTES, Prefs.runTimeoutMinutes(null))
+        assertEquals(10, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, 99)))
+        assertEquals(0, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, -1)))
+        assertEquals(240, Prefs.runTimeoutMinutes(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 999)))
+        assertEquals(1, Prefs.runTimeoutMinutes(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 0)))
+        assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 240)))
+        assertEquals(Prefs.DEFAULT_RUN_TIMEOUT_MINUTES, Prefs.runTimeoutMinutes(integerPreferences(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, 10)))
     }
 
     @Test
@@ -76,6 +92,20 @@ class PrefsDefaultsTest {
                 "equals" -> proxy === arguments?.firstOrNull()
                 "hashCode" -> System.identityHashCode(proxy)
                 "toString" -> "StringSharedPreferences"
+                else -> error("Unexpected SharedPreferences method: ${method.name}")
+            }
+        } as SharedPreferences
+
+    private fun integerPreferences(key: String, value: Int): SharedPreferences =
+        Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(SharedPreferences::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "getInt" -> if (arguments?.get(0) == key) value else arguments?.get(1)
+                "equals" -> proxy === arguments?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "IntegerSharedPreferences"
                 else -> error("Unexpected SharedPreferences method: ${method.name}")
             }
         } as SharedPreferences

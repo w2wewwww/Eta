@@ -601,11 +601,16 @@ internal class AgentRuntimeRunExecutor(
             // 失败时历史是否完整落盘不确定，放弃固定的记忆快照；记忆未变时重新注入的内容逐字节相同。
             ConversationMemoryPins.forget(memoryConversationId)
             cancelled = runController.isCancelled || throwable is AgentRunCancelledException
+            val timeoutFailure = runController.timeoutFailure
             val modelFailure = throwable as? AgentModelExecutionException
-            val message = if (cancelled) {
-                AppStrings.get(R.string.runtime_err_stopped, "已停止")
-            } else {
-                throwable.message ?: throwable.javaClass.simpleName
+            val message = when {
+                timeoutFailure != null -> AppStrings.get(
+                    R.string.runtime_err_timeout,
+                    "Agent Runtime 执行超时（%1$d 分钟）",
+                    timeoutFailure.timeoutMinutes,
+                )
+                cancelled -> AppStrings.get(R.string.runtime_err_stopped, "已停止")
+                else -> throwable.message ?: throwable.javaClass.simpleName
             }
             if (cancelled) {
                 AndroidAgentLogger.info("Agent runtime stopped")

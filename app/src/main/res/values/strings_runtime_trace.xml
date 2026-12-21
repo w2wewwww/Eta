@@ -784,6 +784,7 @@
 
     <!-- AgentRuntime errors & details -->
     <string name="runtime_err_stopped">Stopped</string>
+    <string name="runtime_err_timeout">Agent Runtime timed out after %1$d minutes</string>
     <string name="runtime_err_service_stopped">Agent Runtime service has stopped</string>
     <string name="runtime_err_missing_body">Agent Runtime request is missing its payload</string>
     <string name="runtime_err_invalid_format">Invalid Agent Runtime request format</string>

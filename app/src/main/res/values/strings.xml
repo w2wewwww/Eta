@@ -1110,6 +1110,13 @@
   <string name="settings_extensions">Extensions</string>
   <string name="settings_permissions_enhancements">Permissions &amp; enhancements</string>
   <string name="settings_llm_providers">LLM providers</string>
+  <string name="settings_agent_runtime">Agent runtime</string>
+  <string name="settings_model_request_retries">Model request retries</string>
+  <string name="settings_model_request_retries_summary">Retry failed model requests %1$d times (excluding the initial request)</string>
+  <string name="settings_model_request_retries_dialog_summary">Set a value from 0 to 10. Zero disables automatic retries.</string>
+  <string name="settings_run_timeout_minutes">Agent run timeout</string>
+  <string name="settings_run_timeout_minutes_summary">Cancel a run after %1$d minutes</string>
+  <string name="settings_run_timeout_minutes_dialog_summary">Set a value from 1 to 240 minutes. The Runtime cancels and reports runs that exceed this limit.</string>
   <string name="skills_replace">Replace</string>
   <string name="skills_delete_summary">After deleting “%1$s”, you will need to reinstall it to restore it.</string>
   <string name="skills_no_description">No description</string>

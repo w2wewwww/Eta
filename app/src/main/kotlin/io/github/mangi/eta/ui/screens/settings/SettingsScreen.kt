@@ -7,17 +7,27 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -54,6 +64,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -197,6 +208,16 @@ private fun SettingsPageContent(
         mutableStateOf(Prefs.cachedRemotePreferencesForUi(EtaApp.serviceInstance))
     }
     val agentPrefs = remember { Prefs.localAgentPreferences() }
+    var modelRequestRetries by remember(agentPrefs) {
+        mutableIntStateOf(Prefs.modelRequestRetries(agentPrefs))
+    }
+    var runTimeoutMinutes by remember(agentPrefs) {
+        mutableIntStateOf(Prefs.runTimeoutMinutes(agentPrefs))
+    }
+    var showModelRequestRetriesDialog by remember { mutableStateOf(false) }
+    var showRunTimeoutDialog by remember { mutableStateOf(false) }
+    val modelRequestRetriesInput = rememberTextFieldState()
+    val runTimeoutInput = rememberTextFieldState()
     val pickerState = remember(providers, selectedProviderId, selectedModelId) {
         AgentModelPickerProjector.project(providers, selectedProviderId, selectedModelId)
     }
@@ -226,8 +247,16 @@ private fun SettingsPageContent(
     DisposableEffect(agentPrefs) {
         val targetPrefs = agentPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changedPrefs, key ->
-            if (key == Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT) {
-                savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs)
+            when (key) {
+                Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT -> {
+                    savedDefaultEffort = Prefs.defaultReasoningEffort(changedPrefs)
+                }
+                Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES -> {
+                    modelRequestRetries = Prefs.modelRequestRetries(changedPrefs)
+                }
+                Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES -> {
+                    runTimeoutMinutes = Prefs.runTimeoutMinutes(changedPrefs)
+                }
             }
         }
         targetPrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -258,6 +287,21 @@ private fun SettingsPageContent(
     val defaultEffortTitle = stringResource(R.string.settings_default_reasoning_effort)
     val defaultEffortUnsupported = stringResource(R.string.conversation_title_settings_reasoning_unsupported)
     val defaultEffortEnabled = agentPrefs != null && effortOptions.size > 1
+
+    fun commitIntegerSetting(key: String, value: Int, min: Int, max: Int, onSaved: (Int) -> Unit) {
+        val targetPrefs = agentPrefs ?: return
+        val normalized = value.coerceIn(min, max)
+        if (!putIntSync(targetPrefs, key, normalized)) {
+            Toast.makeText(context.applicationContext, context.getString(R.string.settings_write_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+        onSaved(normalized)
+        coroutineScope.launch(Dispatchers.IO) {
+            Prefs.reconcileAgentPreferences(EtaApp.serviceInstance)
+            RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
+        }
+    }
+
     var powerAssistantTarget by remember(prefs) {
         mutableStateOf(prefs?.let(Prefs::powerAssistantTarget) ?: enhancementHistory.powerTarget())
     }
@@ -413,6 +457,62 @@ private fun SettingsPageContent(
                     },
                 )
             }
+            val parsedRetries = modelRequestRetriesInput.text.toString().toIntOrNull()
+            GlassDialog(
+                show = showModelRequestRetriesDialog,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = stringResource(R.string.settings_model_request_retries),
+                summary = stringResource(R.string.settings_model_request_retries_dialog_summary),
+                onDismissRequest = { showModelRequestRetriesDialog = false },
+            ) {
+                TextField(
+                    state = modelRequestRetriesInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    inputTransformation = SettingsDigitsOnlyTransformation.maxLengthReject(2),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(12.dp))
+                DialogActions(
+                    confirmText = stringResource(R.string.action_confirm),
+                    confirmEnabled = parsedRetries != null && parsedRetries in Prefs.MIN_MODEL_REQUEST_RETRIES..Prefs.MAX_MODEL_REQUEST_RETRIES,
+                    onCancel = { showModelRequestRetriesDialog = false },
+                    onConfirm = {
+                        parsedRetries?.let { value ->
+                            commitIntegerSetting(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, value,
+                                Prefs.MIN_MODEL_REQUEST_RETRIES, Prefs.MAX_MODEL_REQUEST_RETRIES) { modelRequestRetries = it }
+                        }
+                        showModelRequestRetriesDialog = false
+                    },
+                )
+            }
+            val parsedRunTimeout = runTimeoutInput.text.toString().toIntOrNull()
+            GlassDialog(
+                show = showRunTimeoutDialog,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = stringResource(R.string.settings_run_timeout_minutes),
+                summary = stringResource(R.string.settings_run_timeout_minutes_dialog_summary),
+                onDismissRequest = { showRunTimeoutDialog = false },
+            ) {
+                TextField(
+                    state = runTimeoutInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    inputTransformation = SettingsDigitsOnlyTransformation.maxLengthReject(3),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(12.dp))
+                DialogActions(
+                    confirmText = stringResource(R.string.action_confirm),
+                    confirmEnabled = parsedRunTimeout != null && parsedRunTimeout in Prefs.MIN_RUN_TIMEOUT_MINUTES..Prefs.MAX_RUN_TIMEOUT_MINUTES,
+                    onCancel = { showRunTimeoutDialog = false },
+                    onConfirm = {
+                        parsedRunTimeout?.let { value ->
+                            commitIntegerSetting(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, value,
+                                Prefs.MIN_RUN_TIMEOUT_MINUTES, Prefs.MAX_RUN_TIMEOUT_MINUTES) { runTimeoutMinutes = it }
+                        }
+                        showRunTimeoutDialog = false
+                    },
+                )
+            }
         },
     ) {
         item(key = "section_agent_title") {
@@ -442,6 +542,34 @@ private fun SettingsPageContent(
                         enabled = false,
                     )
                 }
+            }
+        }
+
+        item(key = "section_agent_runtime_title") {
+            SmallTitle(stringResource(R.string.settings_agent_runtime))
+        }
+        item(key = "section_agent_runtime") {
+            SettingsGroupCard {
+                ArrowPreference(
+                    title = stringResource(R.string.settings_model_request_retries),
+                    summary = stringResource(R.string.settings_model_request_retries_summary, modelRequestRetries),
+                    enabled = agentPrefs != null,
+                    holdDownState = showModelRequestRetriesDialog,
+                    onClick = {
+                        modelRequestRetriesInput.setTextAndPlaceCursorAtEnd(modelRequestRetries.toString())
+                        showModelRequestRetriesDialog = true
+                    },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_run_timeout_minutes),
+                    summary = stringResource(R.string.settings_run_timeout_minutes_summary, runTimeoutMinutes),
+                    enabled = agentPrefs != null,
+                    holdDownState = showRunTimeoutDialog,
+                    onClick = {
+                        runTimeoutInput.setTextAndPlaceCursorAtEnd(runTimeoutMinutes.toString())
+                        showRunTimeoutDialog = true
+                    },
+                )
             }
         }
 
@@ -784,12 +912,22 @@ private fun putBooleanSync(
 ): Boolean =
     runCatching { prefs.edit().putBoolean(key, value).commit() }.getOrDefault(false)
 
+private fun putIntSync(
+    prefs: SharedPreferences,
+    key: String,
+    value: Int,
+): Boolean = runCatching { prefs.edit().putInt(key, value).commit() }.getOrDefault(false)
+
 private fun putStringSync(
     prefs: SharedPreferences,
     key: String,
     value: String,
 ): Boolean =
     runCatching { prefs.edit().putString(key, value).commit() }.getOrDefault(false)
+
+private val SettingsDigitsOnlyTransformation = InputTransformation {
+    if (!asCharSequence().all(Char::isDigit)) revertAllChanges()
+}
 
 @Composable
 private fun PowerAssistantTarget.displayName(): String =

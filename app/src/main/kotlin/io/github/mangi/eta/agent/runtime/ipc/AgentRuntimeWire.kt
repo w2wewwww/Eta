@@ -128,6 +128,8 @@ internal object AgentRuntimeWire {
     private const val KEY_AUTH_MODE = "auth_mode"
     private const val KEY_MODEL = "model"
     private const val KEY_MODEL_DISPLAY_NAME = "model_display_name"
+    private const val KEY_MODEL_REQUEST_RETRIES = "model_request_retries"
+    private const val KEY_RUN_TIMEOUT_MINUTES = "run_timeout_minutes"
     private const val KEY_CONTEXT_WINDOW = "context_window"
     private const val KEY_MAX_OUTPUT_TOKENS = "max_output_tokens"
     private const val KEY_SUPPORTS_IMAGE_INPUT = "supports_image_input"
@@ -366,6 +368,8 @@ internal object AgentRuntimeWire {
         putString(KEY_API_KEY, request.config.apiKey.takeIf { request.config.authMode == ProviderAuthModes.API_KEY }.orEmpty())
         putString(KEY_MODEL, request.config.model)
         putString(KEY_MODEL_DISPLAY_NAME, request.config.modelDisplayName)
+        putInt(KEY_MODEL_REQUEST_RETRIES, request.config.modelRequestRetries)
+        putInt(KEY_RUN_TIMEOUT_MINUTES, request.config.runTimeoutMinutes)
         putString("operation", request.operation)
         request.rewriteTargetMessageId?.let { putString("rewrite_target_message_id", it) }
         request.config.contextWindow?.let { putInt(KEY_CONTEXT_WINDOW, it) }
@@ -568,6 +572,14 @@ internal object AgentRuntimeWire {
                 authMode = bundle.getString(KEY_AUTH_MODE) ?: ProviderAuthModes.API_KEY,
                 model = bundle.getString(KEY_MODEL).orEmpty(),
                 modelDisplayName = bundle.getString(KEY_MODEL_DISPLAY_NAME).orEmpty(),
+                modelRequestRetries = bundle.getInt(
+                    KEY_MODEL_REQUEST_RETRIES,
+                    Prefs.DEFAULT_MODEL_REQUEST_RETRIES,
+                ).coerceIn(Prefs.MIN_MODEL_REQUEST_RETRIES, Prefs.MAX_MODEL_REQUEST_RETRIES),
+                runTimeoutMinutes = bundle.getInt(
+                    KEY_RUN_TIMEOUT_MINUTES,
+                    Prefs.DEFAULT_RUN_TIMEOUT_MINUTES,
+                ).coerceIn(Prefs.MIN_RUN_TIMEOUT_MINUTES, Prefs.MAX_RUN_TIMEOUT_MINUTES),
                 contextWindow = bundle.optionalInt(KEY_CONTEXT_WINDOW),
                 maxOutputTokens = bundle.optionalInt(KEY_MAX_OUTPUT_TOKENS),
                 supportsImageInput = bundle.getBoolean(KEY_SUPPORTS_IMAGE_INPUT, true),

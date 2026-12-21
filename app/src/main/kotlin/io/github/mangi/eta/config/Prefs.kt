@@ -26,6 +26,16 @@ import org.json.JSONArray
  */
 internal object Prefs {
 
+    /** Provider 请求失败后的额外重试次数（不含首次请求）。默认保持当前自动重试上限。 */
+    const val DEFAULT_MODEL_REQUEST_RETRIES = 8
+    const val MIN_MODEL_REQUEST_RETRIES = 0
+    const val MAX_MODEL_REQUEST_RETRIES = 10
+
+    /** 单次 Agent run 的总时限；由 Runtime 服务执行，UI 脱离不会停止计时。 */
+    const val DEFAULT_RUN_TIMEOUT_MINUTES = 30
+    const val MIN_RUN_TIMEOUT_MINUTES = 1
+    const val MAX_RUN_TIMEOUT_MINUTES = 240
+
     /** 远程配置组名，UI 写入与 Hook 读取必须一致。 */
     const val GROUP = "eta_prefs"
 
@@ -49,6 +59,8 @@ internal object Prefs {
         const val AGENT_SUBAGENT_ENABLED = "agent_subagent_enabled"
         const val AGENT_VIRTUAL_DISPLAY_ENABLED = "agent_virtual_display_enabled"
         const val AGENT_KEEP_SCREEN_ON_ENABLED = "agent_keep_screen_on_enabled"
+        const val AGENT_MODEL_REQUEST_RETRIES = "agent_model_request_retries"
+        const val AGENT_RUN_TIMEOUT_MINUTES = "agent_run_timeout_minutes"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
 
@@ -81,7 +93,32 @@ internal object Prefs {
             AGENT_VIRTUAL_DISPLAY_ENABLED,
             AGENT_KEEP_SCREEN_ON_ENABLED,
         )
+
+        /** Eta Runtime 消费的整数设置；与布尔开关一样需要在本地与 RemotePreferences 间协调。 */
+        val LOCAL_AGENT_INTEGER_KEYS: Set<String> = setOf(
+            AGENT_MODEL_REQUEST_RETRIES,
+            AGENT_RUN_TIMEOUT_MINUTES,
+        )
     }
+
+    private data class IntegerSettingSpec(
+        val default: Int,
+        val min: Int,
+        val max: Int,
+    )
+
+    private val INTEGER_SETTING_SPECS = mapOf(
+        Keys.AGENT_MODEL_REQUEST_RETRIES to IntegerSettingSpec(
+            DEFAULT_MODEL_REQUEST_RETRIES,
+            MIN_MODEL_REQUEST_RETRIES,
+            MAX_MODEL_REQUEST_RETRIES,
+        ),
+        Keys.AGENT_RUN_TIMEOUT_MINUTES to IntegerSettingSpec(
+            DEFAULT_RUN_TIMEOUT_MINUTES,
+            MIN_RUN_TIMEOUT_MINUTES,
+            MAX_RUN_TIMEOUT_MINUTES,
+        ),
+    )
 
     /** Hook 进程缓存的只读 remote preferences，由 ModuleMain 在 onModuleLoaded 注入。 */
     @Volatile
@@ -140,6 +177,23 @@ internal object Prefs {
             preferences?.getString(Keys.AGENT_DEFAULT_REASONING_EFFORT, null)
         }.getOrNull()
         return ReasoningEffort.fromWireValue(raw) ?: ReasoningEffort.DEFAULT
+    }
+
+    /** Provider 请求失败后的额外重试次数，限制在当前支持范围内。 */
+    fun modelRequestRetries(preferences: SharedPreferences? = null): Int =
+        integerSetting(Keys.AGENT_MODEL_REQUEST_RETRIES, preferences)
+
+    /** Agent Runtime 单次运行总时限（分钟），限制在当前支持范围内。 */
+    fun runTimeoutMinutes(preferences: SharedPreferences? = null): Int =
+        integerSetting(Keys.AGENT_RUN_TIMEOUT_MINUTES, preferences)
+
+    private fun integerSetting(key: String, preferences: SharedPreferences? = null): Int {
+        val spec = INTEGER_SETTING_SPECS.getValue(key)
+        val source = preferences ?: localAgent ?: remote
+        return runCatching { source?.getInt(key, spec.default) }
+            .getOrNull()
+            ?.coerceIn(spec.min, spec.max)
+            ?: spec.default
     }
 
     fun powerAssistantTarget(): PowerAssistantTarget = powerAssistantTarget(remote)
@@ -214,6 +268,18 @@ internal object Prefs {
                 }
                 remotePreferences.contains(key) -> {
                     localEditor.putBoolean(key, remotePreferences.getBoolean(key, default))
+                    updateLocal = true
+                }
+            }
+        }
+        Keys.LOCAL_AGENT_INTEGER_KEYS.forEach { key ->
+            when {
+                local.contains(key) -> {
+                    remoteEditor.putInt(key, integerSetting(key, local))
+                    updateRemote = true
+                }
+                remotePreferences.contains(key) -> {
+                    localEditor.putInt(key, integerSetting(key, remotePreferences))
                     updateLocal = true
                 }
             }

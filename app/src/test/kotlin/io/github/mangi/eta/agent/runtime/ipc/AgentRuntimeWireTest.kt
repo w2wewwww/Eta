@@ -30,6 +30,7 @@ import io.github.mangi.eta.agent.runtime.AgentRuntimeSession
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.runtime.archive.recoveryProjection
 import io.github.mangi.eta.agent.runtime.archive.replayProjection
+import io.github.mangi.eta.config.Prefs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34, 36])
@@ -101,6 +102,31 @@ class AgentRuntimeWireTest {
         assertEquals(false, older.normalizeChatContent)
         assertNull(older.normalizeChatContentOverride)
         assertEquals(true, older.streamChatCompletions)
+    }
+
+    @Test
+    fun retryAndRunTimeoutSettingsSurviveIpcAndLegacyBundlesUseSafeDefaults() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "retry-timeout-settings",
+            prompt = "test",
+            images = emptyList(),
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://example.invalid",
+                apiKey = "fixture",
+                model = "fixture",
+                systemPrompt = "",
+                modelRequestRetries = 10,
+                runTimeoutMinutes = 240,
+            ),
+        )
+        val bundle = AgentRuntimeWire.toLegacyBundle(request)
+        assertEquals(request, AgentRuntimeWire.runRequestFromBundle(bundle))
+
+        bundle.remove("model_request_retries")
+        bundle.remove("run_timeout_minutes")
+        val legacy = AgentRuntimeWire.runRequestFromBundle(bundle).config
+        assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, legacy.modelRequestRetries)
+        assertEquals(Prefs.DEFAULT_RUN_TIMEOUT_MINUTES, legacy.runTimeoutMinutes)
     }
 
     @Test

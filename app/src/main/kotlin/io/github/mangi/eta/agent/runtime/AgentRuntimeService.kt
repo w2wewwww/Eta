@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.runtime
 
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ConcurrentHashMap
 import android.annotation.SuppressLint
 import android.app.Service
 import android.app.ActivityOptions
@@ -81,6 +82,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     private val serviceMessenger = Messenger(IncomingHandler())
 
     private val runs = RuntimeRunRegistry()
+    private val runTimeoutCallbacks = ConcurrentHashMap<String, Runnable>()
     private val guiControl = GuiControlCoordinator.shared
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile private var destroyed = false
@@ -185,6 +187,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         serviceScope.cancel()
         AgentExecutionService.updateRunStatus(this, null, activeRunCount = 0)
         resultIo.shutdownNow()
+        runTimeoutCallbacks.clear()
         mainHandler.removeCallbacksAndMessages(null)
         overlayHost.detachAndDestroy()
         if (!keepVirtualDisplay) VirtualDisplayController.release(this)
@@ -416,6 +419,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 eventSink = { event -> sendEventTo(replyTo, event) },
                 resultSink = { result -> sendResultTo(replyTo, result) },
                 beforeTerminalPublish = {
+                    clearRunTimeout(request.runId)
                     runs.finish(request.runId, session)?.releaseIncoming()
                     AgentExecutionService.release("run:${request.runId}")
                     mainHandler.post {
@@ -490,6 +494,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 return null
             }
         }
+        scheduleRunTimeout(run)
         admission.replacedRuns.forEach { cancelRun(it.runId) }
         runCatching {
             startService(Intent(this, AgentRuntimeService::class.java).setAction(ACTION_KEEP_ALIVE))
@@ -517,6 +522,46 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                     }
             }
         }
+    }
+
+    private fun scheduleRunTimeout(run: RuntimeRunRegistry.Run) {
+        val timeoutMinutes = run.request.config.runTimeoutMinutes.coerceIn(
+            Prefs.MIN_RUN_TIMEOUT_MINUTES,
+            Prefs.MAX_RUN_TIMEOUT_MINUTES,
+        )
+        val callback = Runnable {
+            runTimeoutCallbacks.remove(run.runId)
+            if (destroyed || runs.get(run.runId) !== run || run.isEnding) return@Runnable
+            if (!run.session.controller.timeout(timeoutMinutes)) return@Runnable
+
+            val message = AppStrings.get(
+                R.string.runtime_err_timeout,
+                "Agent Runtime 执行超时（%1$d 分钟）",
+                timeoutMinutes,
+            )
+            AndroidAgentLogger.info("Agent runtime timed out after $timeoutMinutes minutes")
+            if (run.preparing) {
+                failBeforeExecution(run, message)
+                return@Runnable
+            }
+            run.overlayState = run.overlayState.copy(
+                status = AgentOverlayStatus.Stopping,
+                detailText = message,
+            )
+            if (displayedRun === run && !guiControl.state.value.userPaused) {
+                overlayHost.overlayState = run.overlayState
+            }
+            updateKeepScreenOn()
+            publishExecutionState()
+        }
+        runTimeoutCallbacks.put(run.runId, callback)?.let { previous ->
+            mainHandler.removeCallbacks(previous)
+        }
+        mainHandler.postDelayed(callback, timeoutMinutes * 60_000L)
+    }
+
+    private fun clearRunTimeout(runId: String) {
+        runTimeoutCallbacks.remove(runId)?.let(mainHandler::removeCallbacks)
     }
 
     private fun executePreparedRun(run: RuntimeRunRegistry.Run) {
@@ -635,7 +680,9 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                         ),
                     )
                 } else {
-                    val stopped = run.session.controller.isCancelled || isStoppedError(result.error)
+                    val timedOut = run.session.controller.timeoutFailure != null
+                    val stopped = !timedOut &&
+                        (run.session.controller.isCancelled || isStoppedError(result.error))
                     enterFinalState(
                         AgentOverlayState(
                             phase = AgentOverlayPhase.FAILED,
@@ -644,7 +691,9 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                             } else {
                                 AgentOverlayStatus.RunFailed
                             },
-                            detailText = if (stopped) {
+                            detailText = if (timedOut) {
+                                result.error.orEmpty()
+                            } else if (stopped) {
                                 AppStrings.get(R.string.runtime_err_stopped, LEGACY_STOPPED_ERROR)
                             } else {
                                 result.error.orEmpty()

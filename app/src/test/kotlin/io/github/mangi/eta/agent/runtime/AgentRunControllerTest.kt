@@ -40,6 +40,35 @@ class AgentRunControllerTest {
     }
 
     @Test
+    fun timeoutWakesRetryWaitAndPreservesTimeoutReason() {
+        val controller = AgentRunController()
+        val started = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        val worker = thread {
+            started.countDown()
+            try {
+                controller.awaitRetryDelay(60_000L)
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                finished.countDown()
+            }
+        }
+        try {
+            assertTrue(started.await(1, TimeUnit.SECONDS))
+            assertTrue(controller.timeout(17))
+            assertTrue(finished.await(1, TimeUnit.SECONDS))
+            assertTrue(failure.get() is AgentRunTimeoutException)
+            assertEquals(17, controller.timeoutFailure?.timeoutMinutes)
+            assertFalse(controller.timeout(20))
+        } finally {
+            controller.cancel()
+            worker.join(1_000)
+        }
+    }
+
+    @Test
     fun steeringIsQueuedOneAtATimeWithoutCancellingResources() {
         val controller = AgentRunController()
         val cancellations = AtomicInteger(0)

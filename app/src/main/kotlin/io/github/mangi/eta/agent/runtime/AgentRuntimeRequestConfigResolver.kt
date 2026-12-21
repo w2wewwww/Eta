@@ -43,6 +43,8 @@ internal object AgentRuntimeRequestConfigResolver {
             subagentTools = entry.subagentTools,
             thinkingEnabled = effort.enablesReasoning,
             reasoningEffort = effort,
+            modelRequestRetries = runtimeConfig.modelRequestRetries,
+            runTimeoutMinutes = runtimeConfig.runTimeoutMinutes,
             autoCompactionEnabled = runtimeConfig.autoCompactionEnabled && entry.autoCompactionEnabled,
         )
         val handoff = request.handoff ?: return request.copy(config = config)

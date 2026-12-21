@@ -14,8 +14,14 @@ internal class AgentRunController {
     @Volatile
     private var cancelled = false
 
+    @Volatile
+    private var cancellationFailure: AgentRunCancelledException? = null
+
     val isCancelled: Boolean
         get() = cancelled
+
+    val timeoutFailure: AgentRunTimeoutException?
+        get() = cancellationFailure as? AgentRunTimeoutException
 
     private val lock = ReentrantLock()
     private val pauseCondition = lock.newCondition()
@@ -28,16 +34,29 @@ internal class AgentRunController {
         get() = paused
 
     fun cancel() {
-        lock.withLock {
+        cancelWithFailure(null)
+    }
+
+    /** 以可识别的总时限取消当前 run；返回 false 表示它已经先结束或被取消。 */
+    fun timeout(timeoutMinutes: Int): Boolean =
+        cancelWithFailure(AgentRunTimeoutException(timeoutMinutes))
+
+    private fun cancelWithFailure(failure: AgentRunCancelledException?): Boolean {
+        val changed = lock.withLock {
+            if (cancelled) return false
+            cancellationFailure = failure
             cancelled = true
             acceptingSteering = false
             steeringMessages.clear()
             paused = false
             pauseCondition.signalAll()
+            true
         }
+        if (!changed) return false
         resources.forEach { resource ->
             runCatching { resource.cancel() }
         }
+        return true
     }
 
     /**
@@ -101,10 +120,11 @@ internal class AgentRunController {
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     cancelled = true
+                    cancellationFailure = AgentRunCancelledException()
                 }
             }
         }
-        if (cancelled) throw AgentRunCancelledException()
+        if (cancelled) throw cancellationFailure ?: AgentRunCancelledException()
     }
 
     fun awaitRetryDelay(delayMs: Long) {
@@ -144,4 +164,7 @@ internal class AgentRunController {
     }
 }
 
-internal class AgentRunCancelledException : RuntimeException("Agent run cancelled")
+internal open class AgentRunCancelledException(message: String = "Agent run cancelled") : RuntimeException(message)
+
+internal class AgentRunTimeoutException(val timeoutMinutes: Int) :
+    AgentRunCancelledException("Agent run timed out after $timeoutMinutes minutes")
