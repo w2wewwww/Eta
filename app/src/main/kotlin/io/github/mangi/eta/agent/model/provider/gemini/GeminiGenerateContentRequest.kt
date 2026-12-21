@@ -157,6 +157,9 @@ internal object GeminiGenerateContentRequest {
                 } else {
                     "HIGH"
                 }
+                ReasoningEffort.ULTRA,
+                ReasoningEffort.PERSISTENT ->
+                    throw IllegalArgumentException("Gemini 不支持 ${effort.displayName} thinking effort")
                 ReasoningEffort.OFF,
                 ReasoningEffort.DEFAULT -> return JSONObject().put("includeThoughts", true)
             }
