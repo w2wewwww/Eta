@@ -606,7 +606,7 @@ internal class AgentRuntimeRunExecutor(
             val message = when {
                 timeoutFailure != null -> AppStrings.get(
                     R.string.runtime_err_timeout,
-                    "Agent Runtime 执行超时（%1$d 分钟）",
+                    "Agent Runtime 执行超时（%1\$d 分钟）",
                     timeoutFailure.timeoutMinutes,
                 )
                 cancelled -> AppStrings.get(R.string.runtime_err_stopped, "已停止")

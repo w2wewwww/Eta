@@ -536,7 +536,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
 
             val message = AppStrings.get(
                 R.string.runtime_err_timeout,
-                "Agent Runtime 执行超时（%1$d 分钟）",
+                "Agent Runtime 执行超时（%1\$d 分钟）",
                 timeoutMinutes,
             )
             AndroidAgentLogger.info("Agent runtime timed out after $timeoutMinutes minutes")
