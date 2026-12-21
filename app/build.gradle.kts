@@ -161,8 +161,8 @@ val copyDebugApkAlias = tasks.register("copyDebugApkAlias") {
         source.copyTo(outputDir.resolve("app-debug.apk"), overwrite = true)
     }
 }
-tasks.named("assembleDebug") {
-    finalizedBy(copyDebugApkAlias)
+tasks.configureEach {
+    if (name == "assembleDebug") finalizedBy(copyDebugApkAlias)
 }
 
 dependencies {
