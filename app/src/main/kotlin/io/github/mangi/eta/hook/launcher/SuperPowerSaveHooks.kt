@@ -2,9 +2,9 @@ package io.github.mangi.eta.hook.launcher
 
 import android.content.ComponentName
 import android.content.Context
-import io.github.mangi.eta.core.HookInstallation
-import io.github.mangi.eta.core.HookRegistrar
-import io.github.mangi.eta.core.HookSupport
+import io.github.mangi.eta.hook.support.HookInstallation
+import io.github.mangi.eta.hook.support.HookRegistrar
+import io.github.mangi.eta.hook.support.HookSupport
 import io.github.mangi.eta.core.ModuleLogger
 import io.github.libxposed.api.XposedModule
 import org.json.JSONArray
