@@ -12,7 +12,7 @@ class ReasoningCapabilityResolverTest {
     @Test
     fun userFacingEffortLabelsAreStableEnglishValues() {
         assertEquals(
-            listOf("Off", "Default", "Minimal", "Low", "Medium", "High", "XHigh", "Max"),
+            listOf("Off", "Default", "Minimal", "Low", "Medium", "High", "XHigh", "Max", "Ultra", "Persistent"),
             ReasoningEffort.entries.map(ReasoningEffort::displayName),
         )
     }
@@ -58,6 +58,8 @@ class ReasoningCapabilityResolverTest {
             ReasoningEffort.HIGH,
             ReasoningEffort.XHIGH,
             ReasoningEffort.MAX,
+            ReasoningEffort.ULTRA,
+            ReasoningEffort.PERSISTENT,
         )
 
         assertEquals(listOf(ReasoningEffort.DEFAULT) + named, astra.selectableEfforts)
@@ -85,7 +87,11 @@ class ReasoningCapabilityResolverTest {
         )
         for (model in listOf("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna")) {
             assertEquals(
-                gpt55.selectableEfforts + ReasoningEffort.MAX,
+                gpt55.selectableEfforts + listOf(
+                    ReasoningEffort.MAX,
+                    ReasoningEffort.ULTRA,
+                    ReasoningEffort.PERSISTENT,
+                ),
                 resolve(ProviderSourceTypes.OPENAI, model).selectableEfforts,
             )
         }

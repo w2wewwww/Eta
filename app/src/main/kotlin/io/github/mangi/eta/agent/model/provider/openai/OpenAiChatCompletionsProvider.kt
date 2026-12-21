@@ -61,7 +61,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         val url = ProviderUrls.openAiChatCompletionsUrl(config.baseUrl)
         val headers = Headers.Builder()
             .add("Content-Type", "application/json; charset=utf-8")
-            .add("Accept", "text/event-stream")
+            .add("Accept", if (config.streamChatCompletions) "text/event-stream" else "application/json")
             .apply {
                 if (config.apiKey.isNotBlank()) {
                     add("Authorization", "Bearer ${config.apiKey}")
@@ -70,6 +70,9 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             .also {
                 ProviderRequestHeaders.mergeInto(
                     it, config.baseUrl, config.customHeaders, request.sessionId, config.authMode, config.model,
+                    clientIdentityProfile = config.clientIdentityProfile,
+                    clientIdentityUserAgent = config.clientIdentityUserAgent,
+                    clientIdentityOriginator = config.clientIdentityOriginator,
                 )
             }
             .build()
@@ -110,13 +113,23 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             if (!response.isSuccessful) {
                 throw AgentModelFailure.http(response.code, response.peekBody(16_384).string())
             }
-            val assistantMessage = OpenAiChatCompletionsStream.read(
-                stream = response.body.byteStream(),
-                runController = runController,
-                existingToolCallIds = existingToolCallIds,
-                origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
-                onEvent = onEvent,
-            )
+            val assistantMessage = if (requestJson.optBoolean("stream", true)) {
+                OpenAiChatCompletionsStream.read(
+                    stream = response.body.byteStream(),
+                    runController = runController,
+                    existingToolCallIds = existingToolCallIds,
+                    origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
+                    onEvent = onEvent,
+                )
+            } else {
+                OpenAiChatCompletionsStream.readNonStreaming(
+                    body = response.body.string(),
+                    runController = runController,
+                    existingToolCallIds = existingToolCallIds,
+                    origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
+                    onEvent = onEvent,
+                )
+            }
             onEvent(ProviderEvent.Completed(assistantMessage.rawStopReason.ifBlank { null }))
             ProviderResponse(assistantMessage)
         }
@@ -135,6 +148,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             targetOrigin = targetOrigin,
             supportsImages = config.supportsImageInput,
             compat = compat,
+            normalizeContent = config.effectiveNormalizeChatContent,
         )
         val wireTools = tools.toOpenAiJsonArray(OpenAiToolSchema::normalize)
         if (compat.cacheControlFormat == OpenAiChatCacheControlFormat.ANTHROPIC) {
@@ -149,7 +163,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 RequestBodyMerge.mergeCustomBody(request, CustomBodyFilter.sanitize(config.customBody))
                 COMPACTION_FORBIDDEN_FIELDS.forEach(request::remove)
                 request.put("model", config.model)
-                request.put("stream", true)
+                request.put("stream", config.streamChatCompletions)
                 request.put("messages", wireMessages)
                 if (wireTools.length() > 0) {
                     request.put("tools", wireTools)
@@ -158,7 +172,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                     request.remove("tools")
                     request.remove("tool_choice")
                 }
-                if (compat.supportsStreamUsageOptions) {
+                if (compat.supportsStreamUsageOptions && config.streamChatCompletions) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
                 }
                 applyDefaultMaxTokens(request, config, compat, wireMessages, wireTools)
@@ -168,16 +182,17 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         }
         return JSONObject()
             .put("model", config.model)
-            .put("stream", true)
+            .put("stream", config.streamChatCompletions)
             .put("messages", wireMessages)
             .put("tools", wireTools)
             .put("tool_choice", "auto")
             .also { request ->
-                if (compat.supportsStreamUsageOptions) {
+                if (compat.supportsStreamUsageOptions && config.streamChatCompletions) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
                 }
                 mergeExtraBody(request, config.extraBodyJson)
                 RequestBodyMerge.mergeCustomBody(request, CustomBodyFilter.sanitize(config.customBody))
+                if (!request.optBoolean("stream", true)) request.remove("stream_options")
                 applyDefaultMaxTokens(request, config, compat, wireMessages, wireTools)
                 ProviderReasoning.applyOpenAiCompatibleRequest(request, config)
                 sanitizeTemperature(request, compat)

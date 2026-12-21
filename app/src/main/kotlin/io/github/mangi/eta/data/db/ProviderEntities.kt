@@ -10,6 +10,7 @@ import androidx.room.Relation
 import io.github.mangi.eta.data.model.GeminiEndpointMode
 import io.github.mangi.eta.data.model.GeminiProviderSetting
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
+import io.github.mangi.eta.data.model.ClientIdentityProfiles
 import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.CustomProviderSetting
@@ -44,6 +45,16 @@ internal data class ProviderEntity(
     @ColumnInfo(name = "custom_body_json") val customBodyJson: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "endpoint_mode") val endpointMode: String,
+    @ColumnInfo(name = "client_identity_profile", defaultValue = "'default'")
+    val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    @ColumnInfo(name = "client_identity_user_agent", defaultValue = "''")
+    val clientIdentityUserAgent: String = "",
+    @ColumnInfo(name = "client_identity_originator", defaultValue = "''")
+    val clientIdentityOriginator: String = "",
+    @ColumnInfo(name = "normalize_chat_content", defaultValue = "0")
+    val normalizeChatContent: Boolean = false,
+    @ColumnInfo(name = "stream_chat_completions", defaultValue = "1")
+    val streamChatCompletions: Boolean = true,
     @ColumnInfo(name = "hosted_web_search_enabled", defaultValue = "0")
     val hostedWebSearchEnabled: Boolean,
     @ColumnInfo(name = "anthropic_version") val anthropicVersion: String,
@@ -96,6 +107,8 @@ internal data class ProviderModelEntity(
     val reasoningCapabilitiesOverrideJson: String = "null",
     @ColumnInfo(name = "structured_output") val structuredOutput: Boolean?,
     @ColumnInfo(name = "supports_temperature") val supportsTemperature: Boolean?,
+    @ColumnInfo(name = "normalize_chat_content_override")
+    val normalizeChatContentOverride: Boolean? = null,
     @ColumnInfo(name = "reasoning_field") val reasoningField: String? = null,
     @ColumnInfo(name = "api_protocol_override") val apiProtocolOverride: String? = null,
     @ColumnInfo(name = "base_url_override") val baseUrlOverride: String? = null,
@@ -135,6 +148,19 @@ internal fun ProviderSetting.toEntity(): ProviderEntity =
             is AnthropicProviderSetting -> OpenAiEndpointMode.CHAT_COMPLETIONS
             is GeminiProviderSetting -> GeminiEndpointMode.normalize(endpointMode)
         },
+        clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+        clientIdentityUserAgent = clientIdentityUserAgent,
+        clientIdentityOriginator = clientIdentityOriginator,
+        normalizeChatContent = when (this) {
+            is OpenAiCompatibleProviderSetting -> normalizeChatContent
+            is CustomProviderSetting -> normalizeChatContent
+            is AnthropicProviderSetting, is GeminiProviderSetting -> false
+        },
+        streamChatCompletions = when (this) {
+            is OpenAiCompatibleProviderSetting -> streamChatCompletions
+            is CustomProviderSetting -> streamChatCompletions
+            is AnthropicProviderSetting, is GeminiProviderSetting -> true
+        },
         hostedWebSearchEnabled = hostedWebSearchEnabled,
         anthropicVersion = when (this) {
             is AnthropicProviderSetting -> anthropicVersion
@@ -173,6 +199,9 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             anthropicVersion = provider.anthropicVersion.ifBlank {
@@ -192,6 +221,9 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             hostedWebSearchEnabled = provider.hostedWebSearchEnabled,
@@ -213,9 +245,14 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             endpointMode = provider.endpointMode.ifBlank { OpenAiEndpointMode.CHAT_COMPLETIONS },
+            normalizeChatContent = provider.normalizeChatContent,
+            streamChatCompletions = provider.streamChatCompletions,
             hostedWebSearchEnabled = provider.hostedWebSearchEnabled,
         )
 
@@ -232,9 +269,14 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             endpointMode = provider.endpointMode.ifBlank { OpenAiEndpointMode.CHAT_COMPLETIONS },
+            normalizeChatContent = provider.normalizeChatContent,
+            streamChatCompletions = provider.streamChatCompletions,
             hostedWebSearchEnabled = provider.hostedWebSearchEnabled,
         )
     }
@@ -274,6 +316,7 @@ private fun Model.toEntity(providerId: String): ProviderModelEntity =
         ),
         structuredOutput = structuredOutput,
         supportsTemperature = supportsTemperature,
+        normalizeChatContentOverride = normalizeChatContentOverride,
         reasoningField = normalizedReasoningField,
         apiProtocolOverride = effectiveApiProtocolOverride?.wireId,
         baseUrlOverride = normalizedBaseUrlOverride,
@@ -312,6 +355,7 @@ private fun ProviderModelEntity.toDomain(): Model =
         ),
         structuredOutput = structuredOutput,
         supportsTemperature = supportsTemperature,
+        normalizeChatContentOverride = normalizeChatContentOverride,
         reasoningField = reasoningField,
         apiProtocolOverride = apiProtocolOverride,
         baseUrlOverride = baseUrlOverride,

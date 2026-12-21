@@ -12,6 +12,7 @@ import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.AgentToolRequirements
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
+import io.github.mangi.eta.data.model.ClientIdentityProfiles
 import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.GeminiEndpointMode
@@ -404,6 +405,12 @@ internal object AgentModelClient {
         val reasoningCapabilities: ModelReasoningCapabilities? = null,
         val extraBodyJson: String = "",
         val customHeaders: List<CustomHeader> = emptyList(),
+        val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+        val clientIdentityUserAgent: String = "",
+        val clientIdentityOriginator: String = "",
+        val normalizeChatContent: Boolean = false,
+        val normalizeChatContentOverride: Boolean? = null,
+        val streamChatCompletions: Boolean = true,
         val customBody: List<CustomBody> = emptyList(),
         val autoCompactionEnabled: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
         val subagentTools: Boolean = Prefs.Keys.BOOLEAN_DEFAULTS.getValue(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
@@ -419,6 +426,9 @@ internal object AgentModelClient {
 
         val hostedWebSearchToolName: String
             get() = if (providerType == ProviderTypes.GEMINI) "google_search" else "web_search"
+
+        val effectiveNormalizeChatContent: Boolean
+            get() = normalizeChatContentOverride ?: normalizeChatContent
 
         val effectiveReasoningEffort: ReasoningEffort
             get() = reasoningEffort ?: ReasoningEffort.fromLegacy(thinkingEnabled)

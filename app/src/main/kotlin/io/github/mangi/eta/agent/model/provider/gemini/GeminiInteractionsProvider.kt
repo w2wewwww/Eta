@@ -35,7 +35,15 @@ internal object GeminiInteractionsProvider : AgentProviderClient {
         val headers = Headers.Builder()
             .apply {
                 if (config.apiKey.isNotBlank()) add("x-goog-api-key", config.apiKey)
-                ProviderRequestHeaders.mergeInto(this, config.baseUrl, config.customHeaders, request.sessionId)
+                ProviderRequestHeaders.mergeInto(
+                    this,
+                    config.baseUrl,
+                    config.customHeaders,
+                    request.sessionId,
+                    clientIdentityProfile = config.clientIdentityProfile,
+                    clientIdentityUserAgent = config.clientIdentityUserAgent,
+                    clientIdentityOriginator = config.clientIdentityOriginator,
+                )
                 set("Content-Type", "application/json; charset=utf-8")
                 set("Accept", "text/event-stream")
             }.build()

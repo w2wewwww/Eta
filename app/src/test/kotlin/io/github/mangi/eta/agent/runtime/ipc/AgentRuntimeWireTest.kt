@@ -79,6 +79,31 @@ class AgentRuntimeWireTest {
     }
 
     @Test
+    fun providerIdentityAndChatCompatibilitySettingsSurviveIpc() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "provider-settings",
+            prompt = "test",
+            images = emptyList(),
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://example.invalid", apiKey = "fixture", model = "gpt-5.6-sol",
+                systemPrompt = "", clientIdentityProfile = "custom",
+                clientIdentityUserAgent = "client/1", clientIdentityOriginator = "agent",
+                normalizeChatContent = true, normalizeChatContentOverride = false,
+                streamChatCompletions = false,
+            ),
+        )
+        val bundle = AgentRuntimeWire.toLegacyBundle(request)
+        assertEquals(request, AgentRuntimeWire.runRequestFromBundle(bundle))
+        bundle.remove("normalize_chat_content")
+        bundle.remove("normalize_chat_content_override")
+        bundle.remove("stream_chat_completions")
+        val older = AgentRuntimeWire.runRequestFromBundle(bundle).config
+        assertEquals(false, older.normalizeChatContent)
+        assertNull(older.normalizeChatContentOverride)
+        assertEquals(true, older.streamChatCompletions)
+    }
+
+    @Test
     fun automaticCompactionSettingSurvivesIpcAndDefaultsForOldRequests() {
         val config = AgentModelClient.ModelConfig(
             baseUrl = "https://example.invalid", apiKey = "fixture", model = "fixture", systemPrompt = "",

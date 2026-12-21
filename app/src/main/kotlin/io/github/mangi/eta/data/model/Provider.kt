@@ -1,7 +1,19 @@
 package io.github.mangi.eta.data.model
 
+import java.util.Locale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+internal object ClientIdentityProfiles {
+    const val DEFAULT = "default"
+    const val ETA = "eta"
+    const val CODEX = "codex"
+    const val OPENCODE = "opencode"
+    const val CUSTOM = "custom"
+    val ALL = listOf(DEFAULT, ETA, CODEX, OPENCODE, CUSTOM)
+    fun normalize(value: String?): String = value?.trim()?.lowercase(Locale.ROOT)
+        ?.takeIf { it in ALL } ?: DEFAULT
+}
 
 internal object ProviderTypes {
     const val OPENAI_COMPATIBLE = "openai_compatible"
@@ -69,6 +81,9 @@ sealed interface ProviderSetting {
     val systemPrompt: String?
     val models: List<Model>
     val customHeaders: List<CustomHeader>
+    val clientIdentityProfile: String
+    val clientIdentityUserAgent: String
+    val clientIdentityOriginator: String
     val customBody: List<CustomBody>
     val createdAt: Long
     val hostedWebSearchEnabled: Boolean
@@ -89,9 +104,14 @@ data class OpenAiCompatibleProviderSetting(
     override val systemPrompt: String? = null,
     override val models: List<Model> = emptyList(),
     override val customHeaders: List<CustomHeader> = emptyList(),
+    override val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    override val clientIdentityUserAgent: String = "",
+    override val clientIdentityOriginator: String = "",
     override val customBody: List<CustomBody> = emptyList(),
     override val createdAt: Long = System.currentTimeMillis(),
     val endpointMode: String = OpenAiEndpointMode.CHAT_COMPLETIONS,
+    val normalizeChatContent: Boolean = false,
+    val streamChatCompletions: Boolean = true,
     override val hostedWebSearchEnabled: Boolean = false,
     override val authMode: String = ProviderAuthModes.API_KEY,
 ) : ProviderSetting
@@ -110,6 +130,9 @@ data class AnthropicProviderSetting(
     override val systemPrompt: String? = null,
     override val models: List<Model> = emptyList(),
     override val customHeaders: List<CustomHeader> = emptyList(),
+    override val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    override val clientIdentityUserAgent: String = "",
+    override val clientIdentityOriginator: String = "",
     override val customBody: List<CustomBody> = emptyList(),
     override val createdAt: Long = System.currentTimeMillis(),
     val anthropicVersion: String = DEFAULT_ANTHROPIC_VERSION,
@@ -134,6 +157,9 @@ data class GeminiProviderSetting(
     override val systemPrompt: String? = null,
     override val models: List<Model> = emptyList(),
     override val customHeaders: List<CustomHeader> = emptyList(),
+    override val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    override val clientIdentityUserAgent: String = "",
+    override val clientIdentityOriginator: String = "",
     override val customBody: List<CustomBody> = emptyList(),
     override val createdAt: Long = System.currentTimeMillis(),
     override val hostedWebSearchEnabled: Boolean = false,
@@ -167,9 +193,14 @@ data class CustomProviderSetting(
     override val systemPrompt: String? = null,
     override val models: List<Model> = emptyList(),
     override val customHeaders: List<CustomHeader> = emptyList(),
+    override val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    override val clientIdentityUserAgent: String = "",
+    override val clientIdentityOriginator: String = "",
     override val customBody: List<CustomBody> = emptyList(),
     override val createdAt: Long = System.currentTimeMillis(),
     val endpointMode: String = OpenAiEndpointMode.CHAT_COMPLETIONS,
+    val normalizeChatContent: Boolean = false,
+    val streamChatCompletions: Boolean = true,
     override val hostedWebSearchEnabled: Boolean = false,
     override val authMode: String = ProviderAuthModes.API_KEY,
 ) : ProviderSetting

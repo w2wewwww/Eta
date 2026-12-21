@@ -38,10 +38,21 @@ enum class ReasoningEffort(
 
     @SerialName("max")
     MAX("max", "Max", 7),
+
+    @SerialName("ultra")
+    ULTRA("ultra", "Ultra", 8),
+
+    @SerialName("persistent")
+    PERSISTENT("persistent", "Persistent", 9),
     ;
 
+    /**
+     * Persistent is a Codex-compatible local sentinel. It is intentionally kept
+     * selectable, but is emitted as a disabled reasoning request by the OpenAI
+     * adapter rather than pretending that the public API accepts `persistent`.
+     */
     val enablesReasoning: Boolean
-        get() = this != OFF
+        get() = this != OFF && this != PERSISTENT
 
     companion object {
         fun fromWireValue(value: String?): ReasoningEffort? {
@@ -49,7 +60,9 @@ enum class ReasoningEffort(
             return entries.firstOrNull { it.wireValue == normalized }
                 ?: when (normalized) {
                     "none" -> OFF
+                    "disabled" -> PERSISTENT
                     "x-high", "extra_high", "extra-high" -> XHIGH
+                    "extra_large", "extra-large" -> ULTRA
                     else -> null
                 }
         }

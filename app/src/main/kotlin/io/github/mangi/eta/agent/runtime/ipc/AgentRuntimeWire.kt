@@ -152,6 +152,12 @@ internal object AgentRuntimeWire {
     private const val KEY_REASONING_CAPABILITIES_JSON = "reasoning_capabilities_json"
     private const val KEY_EXTRA_BODY_JSON = "extra_body_json"
     private const val KEY_CUSTOM_HEADERS_JSON = "custom_headers_json"
+    private const val KEY_CLIENT_IDENTITY_PROFILE = "client_identity_profile"
+    private const val KEY_CLIENT_IDENTITY_USER_AGENT = "client_identity_user_agent"
+    private const val KEY_CLIENT_IDENTITY_ORIGINATOR = "client_identity_originator"
+    private const val KEY_NORMALIZE_CHAT_CONTENT = "normalize_chat_content"
+    private const val KEY_NORMALIZE_CHAT_CONTENT_OVERRIDE = "normalize_chat_content_override"
+    private const val KEY_STREAM_CHAT_COMPLETIONS = "stream_chat_completions"
     private const val KEY_CUSTOM_BODY_JSON = "custom_body_json"
     private const val KEY_IMAGES = "images"
     private const val KEY_HISTORY = "history"
@@ -388,6 +394,16 @@ internal object AgentRuntimeWire {
         }
         putString(KEY_EXTRA_BODY_JSON, request.config.extraBodyJson)
         putString(KEY_CUSTOM_HEADERS_JSON, json.encodeToString(request.config.customHeaders))
+        putString(KEY_CLIENT_IDENTITY_PROFILE, request.config.clientIdentityProfile)
+        putString(KEY_CLIENT_IDENTITY_USER_AGENT, request.config.clientIdentityUserAgent)
+        putString(KEY_CLIENT_IDENTITY_ORIGINATOR, request.config.clientIdentityOriginator)
+        putBoolean(KEY_NORMALIZE_CHAT_CONTENT, request.config.normalizeChatContent)
+        putInt(KEY_NORMALIZE_CHAT_CONTENT_OVERRIDE, when (request.config.normalizeChatContentOverride) {
+            null -> -1
+            false -> 0
+            true -> 1
+        })
+        putBoolean(KEY_STREAM_CHAT_COMPLETIONS, request.config.streamChatCompletions)
         putString(KEY_CUSTOM_BODY_JSON, json.encodeToString(request.config.customBody))
         request.handoff?.let { putBundle(KEY_HANDOFF, toBundle(it)) }
         putParcelableArrayList(
@@ -608,6 +624,19 @@ internal object AgentRuntimeWire {
                 ),
                 extraBodyJson = bundle.getString(KEY_EXTRA_BODY_JSON).orEmpty(),
                 customHeaders = decodeCustomHeaders(bundle.getString(KEY_CUSTOM_HEADERS_JSON)),
+                clientIdentityProfile =
+                    io.github.mangi.eta.data.model.ClientIdentityProfiles.normalize(
+                        bundle.getString(KEY_CLIENT_IDENTITY_PROFILE)
+                    ),
+                clientIdentityUserAgent = bundle.getString(KEY_CLIENT_IDENTITY_USER_AGENT).orEmpty(),
+                clientIdentityOriginator = bundle.getString(KEY_CLIENT_IDENTITY_ORIGINATOR).orEmpty(),
+                normalizeChatContent = bundle.getBoolean(KEY_NORMALIZE_CHAT_CONTENT, false),
+                normalizeChatContentOverride = when (bundle.getInt(KEY_NORMALIZE_CHAT_CONTENT_OVERRIDE, -1)) {
+                    0 -> false
+                    1 -> true
+                    else -> null
+                },
+                streamChatCompletions = bundle.getBoolean(KEY_STREAM_CHAT_COMPLETIONS, true),
                 customBody = decodeCustomBody(bundle.getString(KEY_CUSTOM_BODY_JSON))
             ),
             history = if (!readText) emptyList() else AgentWireText.read(bundle, "history_json")?.let(AgentConversationCodec::decodeTranscript)

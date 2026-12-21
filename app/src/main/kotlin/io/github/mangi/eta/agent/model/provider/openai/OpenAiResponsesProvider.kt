@@ -93,6 +93,9 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             .also {
                 ProviderRequestHeaders.mergeInto(
                     it, config.baseUrl, config.customHeaders, request.sessionId, config.authMode, config.model,
+                    clientIdentityProfile = config.clientIdentityProfile,
+                    clientIdentityUserAgent = config.clientIdentityUserAgent,
+                    clientIdentityOriginator = config.clientIdentityOriginator,
                 )
             }
             .build()

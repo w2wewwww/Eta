@@ -30,7 +30,7 @@ import androidx.room.migration.Migration
         ProjectEntity::class,
         SubagentSessionEntity::class,
     ],
-    version = 37,
+    version = 38,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
@@ -87,6 +87,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_34_35,
                         MIGRATION_35_36,
                         MIGRATION_36_37,
+                        MIGRATION_37_38,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -319,6 +320,15 @@ internal abstract class EtaDatabase : RoomDatabase() {
 
         internal val MIGRATION_36_37 = Migration(36, 37) { database ->
             database.execSQL("ALTER TABLE provider_models ADD COLUMN max_output_tokens_override INTEGER")
+        }
+
+        internal val MIGRATION_37_38 = Migration(37, 38) { database ->
+            database.execSQL("ALTER TABLE model_providers ADD COLUMN client_identity_profile TEXT NOT NULL DEFAULT 'default'")
+            database.execSQL("ALTER TABLE model_providers ADD COLUMN client_identity_user_agent TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE model_providers ADD COLUMN client_identity_originator TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE model_providers ADD COLUMN normalize_chat_content INTEGER NOT NULL DEFAULT 0")
+            database.execSQL("ALTER TABLE model_providers ADD COLUMN stream_chat_completions INTEGER NOT NULL DEFAULT 1")
+            database.execSQL("ALTER TABLE provider_models ADD COLUMN normalize_chat_content_override INTEGER")
         }
 
         private fun createSubagentCleanup(database: androidx.sqlite.db.SupportSQLiteDatabase) {

@@ -19,6 +19,7 @@ internal object OpenAiRequestMessages {
         targetOrigin: ProviderReplayOrigin = ProviderReplayOrigin.of(EndpointKind.CHAT_COMPLETIONS),
         supportsImages: Boolean = true,
         compat: OpenAiChatProtocolCompat = DEFAULT_CHAT_COMPAT,
+        normalizeContent: Boolean = false,
     ): JSONArray {
         val normalized = AgentMessageTransforms.prepareForProvider(
             messages = source,
@@ -45,6 +46,31 @@ internal object OpenAiRequestMessages {
                     )
                 }
             }
+        }.also { out ->
+            if (normalizeContent) flattenTextOnlyContent(out)
+        }
+    }
+
+    private fun flattenTextOnlyContent(messages: JSONArray) {
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: continue
+            val parts = message.optJSONArray("content") ?: continue
+            var containsImage = false
+            var containsUnsupportedPart = false
+            val text = buildString {
+                for (partIndex in 0 until parts.length()) {
+                    when (val part = parts.opt(partIndex)) {
+                        is String -> append(part)
+                        is JSONObject -> when (part.optString("type")) {
+                            "text", "input_text", "output_text" -> append(part.optString("text"))
+                            "image_url", "input_image" -> containsImage = true
+                            else -> containsUnsupportedPart = true
+                        }
+                        else -> containsUnsupportedPart = true
+                    }
+                }
+            }
+            if (!containsImage && !containsUnsupportedPart) message.put("content", text)
         }
     }
 

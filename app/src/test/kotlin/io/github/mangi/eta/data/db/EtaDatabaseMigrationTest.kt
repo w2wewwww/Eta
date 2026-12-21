@@ -71,6 +71,7 @@ class EtaDatabaseMigrationTest {
                 EtaDatabase.MIGRATION_34_35,
                 EtaDatabase.MIGRATION_35_36,
                 EtaDatabase.MIGRATION_36_37,
+                EtaDatabase.MIGRATION_37_38,
             )
             .build()
         try {
@@ -261,6 +262,7 @@ class EtaDatabaseMigrationTest {
             assertEquals(null, provider.models.first().contextWindowOverride)
             assertEquals(null, provider.models.first().reasoningOverride)
             assertEquals(null, provider.models.first().reasoningCapabilitiesOverride)
+            assertEquals(null, provider.models.first().normalizeChatContentOverride)
             assertEquals(
                 listOf(ModelSource.CATALOG, ModelSource.MANUAL),
                 provider.models.map { it.source },

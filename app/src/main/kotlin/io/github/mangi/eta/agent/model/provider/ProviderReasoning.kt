@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.provider
 
+import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
 import kotlin.math.max
 import org.json.JSONObject
@@ -16,6 +17,7 @@ internal object ProviderReasoning {
     ) {
         val effort = validatedEffort(config)
         val compat = ProtocolCompat.openAiChat(config)
+        ensureExtendedEffortIsOpenAi(config, effort, compat.dialectLabel)
         if (config.reasoningCapabilities == null && !compat.supportsLegacyReasoningFallback) {
             return
         }
@@ -30,27 +32,19 @@ internal object ProviderReasoning {
         }
         when (compat.thinkingFormat) {
             OpenAiChatThinkingFormat.OPENAI_EFFORT -> {
-                val wireValue = if (effort == ReasoningEffort.OFF) {
-                    "none"
-                } else {
-                    resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort).wireValue
-                }
+                val wireValue = openAiCompatibleWireValue(compat, effort)
                 request.put("reasoning_effort", wireValue)
             }
 
             OpenAiChatThinkingFormat.OPENROUTER_OBJECT -> {
-                val wireValue = if (effort == ReasoningEffort.OFF) {
-                    "none"
-                } else {
-                    resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort).wireValue
-                }
+                val wireValue = openAiCompatibleWireValue(compat, effort)
                 val reasoning = request.optJSONObject("reasoning") ?: JSONObject()
                 reasoning.put("effort", wireValue)
                 request.put("reasoning", reasoning)
             }
 
             OpenAiChatThinkingFormat.THINKING_TOGGLE -> {
-                if (effort == ReasoningEffort.OFF) {
+                if (effort == ReasoningEffort.OFF || effort == ReasoningEffort.PERSISTENT) {
                     applyThinkingToggle(request, enabled = false, keepAll = false)
                     request.remove("reasoning_effort")
                 } else {
@@ -88,15 +82,17 @@ internal object ProviderReasoning {
         if (config.reasoningCapabilities == null) return
         val effort = validatedEffort(config)
         val compat = ProtocolCompat.openAiResponses(config)
+        ensureExtendedEffortIsOpenAi(config, effort, compat.dialectLabel)
         when (compat.thinkingFormat) {
             OpenAiResponsesThinkingFormat.OPENAI_REASONING -> request.put(
                 "reasoning",
                 JSONObject().apply {
-                    if (effort == ReasoningEffort.OFF) {
-                        put("effort", "none")
-                    } else {
-                        put("summary", "auto")
-                        if (effort != ReasoningEffort.DEFAULT) {
+                    when (effort) {
+                        ReasoningEffort.DEFAULT -> put("summary", "auto")
+                        ReasoningEffort.OFF -> put("effort", "none")
+                        ReasoningEffort.PERSISTENT -> put("effort", "disabled")
+                        else -> {
+                            put("summary", "auto")
                             put("effort", resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort).wireValue)
                         }
                     }
@@ -106,6 +102,10 @@ internal object ProviderReasoning {
             OpenAiResponsesThinkingFormat.THINKING_TOGGLE_AND_REASONING -> when (effort) {
                 ReasoningEffort.DEFAULT -> return
                 ReasoningEffort.OFF -> applyThinkingToggle(request, enabled = false, keepAll = false)
+                ReasoningEffort.PERSISTENT -> {
+                    applyThinkingToggle(request, enabled = false, keepAll = false)
+                    request.put("reasoning", JSONObject().put("effort", "disabled"))
+                }
                 else -> {
                     val mapped = resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort)
                     applyThinkingToggle(request, enabled = true, keepAll = false)
@@ -116,6 +116,7 @@ internal object ProviderReasoning {
             OpenAiResponsesThinkingFormat.REASONING_WITHOUT_SUMMARY -> when (effort) {
                 ReasoningEffort.DEFAULT -> return
                 ReasoningEffort.OFF -> applyThinkingToggle(request, enabled = false, keepAll = false)
+                ReasoningEffort.PERSISTENT -> request.put("reasoning", JSONObject().put("effort", "disabled"))
                 else -> {
                     val mapped = resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort)
                     request.put("reasoning", JSONObject().put("effort", mapped.wireValue))
@@ -124,7 +125,8 @@ internal object ProviderReasoning {
 
             OpenAiResponsesThinkingFormat.THINKING_TOGGLE_ONLY -> when (effort) {
                 ReasoningEffort.DEFAULT -> return
-                ReasoningEffort.OFF -> applyThinkingToggle(request, enabled = false, keepAll = false)
+                ReasoningEffort.OFF,
+                ReasoningEffort.PERSISTENT -> applyThinkingToggle(request, enabled = false, keepAll = false)
                 else -> unsupportedEffort(compat.dialectLabel, effort)
             }
         }
@@ -146,6 +148,9 @@ internal object ProviderReasoning {
         }
         require(effort != ReasoningEffort.MINIMAL) {
             "Anthropic 不支持 Minimal thinking effort"
+        }
+        if (effort == ReasoningEffort.ULTRA || effort == ReasoningEffort.PERSISTENT) {
+            unsupportedEffort("Anthropic", effort)
         }
         val compat = ProtocolCompat.anthropic(config)
         val thinking = when (compat.thinkingMode) {
@@ -188,7 +193,9 @@ internal object ProviderReasoning {
             ReasoningEffort.MEDIUM -> 16_384
             ReasoningEffort.HIGH -> 32_768
             ReasoningEffort.XHIGH -> 65_536
-            ReasoningEffort.MAX -> config.reasoningCapabilities?.maxBudgetTokens ?: 65_536
+            ReasoningEffort.MAX,
+            ReasoningEffort.ULTRA -> config.reasoningCapabilities?.maxBudgetTokens ?: 65_536
+            ReasoningEffort.PERSISTENT -> unsupportedEffort(dialectLabel, effort)
             ReasoningEffort.OFF,
             ReasoningEffort.DEFAULT -> return
         }
@@ -225,7 +232,9 @@ internal object ProviderReasoning {
             ReasoningEffort.MEDIUM -> 4_096
             ReasoningEffort.HIGH -> 8_192
             ReasoningEffort.XHIGH -> 16_384
-            ReasoningEffort.MAX -> 32_768
+            ReasoningEffort.MAX,
+            ReasoningEffort.ULTRA -> 32_768
+            ReasoningEffort.PERSISTENT -> unsupportedEffort("SiliconFlow", effort)
             ReasoningEffort.OFF,
             ReasoningEffort.DEFAULT -> return
         }.coerceAtMost(config.reasoningCapabilities?.maxBudgetTokens ?: 32_768)
@@ -233,6 +242,28 @@ internal object ProviderReasoning {
             request.put("enable_thinking", true)
         }
         request.put("thinking_budget", budget)
+    }
+
+    private fun openAiCompatibleWireValue(
+        compat: OpenAiChatProtocolCompat,
+        effort: ReasoningEffort,
+    ): String = when (effort) {
+        ReasoningEffort.OFF -> "none"
+        // Local Codex-compatibility sentinel; do not emit a made-up public API effort.
+        ReasoningEffort.PERSISTENT -> "disabled"
+        else -> resolveMappedEffort(compat.dialectLabel, compat.effortMap, effort).wireValue
+    }
+
+    private fun ensureExtendedEffortIsOpenAi(
+        config: AgentModelClient.ModelConfig,
+        effort: ReasoningEffort,
+        dialectLabel: String,
+    ) {
+        if ((effort == ReasoningEffort.ULTRA || effort == ReasoningEffort.PERSISTENT) &&
+            config.providerSourceType != ProviderSourceTypes.OPENAI
+        ) {
+            unsupportedEffort(dialectLabel, effort)
+        }
     }
 
     private fun resolveMappedEffort(

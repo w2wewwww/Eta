@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.AgentToolDefinition
 import io.github.mangi.eta.agent.model.AgentUserTurnOrigin
+import io.github.mangi.eta.agent.model.AgentUserContentPart
 import io.github.mangi.eta.agent.model.ProviderReplayState
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
@@ -1138,6 +1139,76 @@ class OpenAiChatCompletionsProviderTest {
         assertTrue(!unset.has("max_completion_tokens"))
     }
 
+    @Test
+    fun chatCompatibilityCanDisableStreamingAndFlattenTextOnlyParts() {
+        val messages = listOf(AgentMessage.User(
+            parts = listOf(AgentUserContentPart.Text("one"), AgentUserContentPart.Text("two")),
+            structuredContent = true,
+        ))
+        val flattened = OpenAiChatCompletionsProvider.buildRequestJson(
+            AgentModelClient.ModelConfig(
+                providerSourceType = "openai", baseUrl = "https://api.openai.com/v1",
+                apiKey = "key", model = "gpt-5.6-sol", systemPrompt = "",
+                streamChatCompletions = false, normalizeChatContent = true,
+            ),
+            messages,
+        )
+        assertEquals(false, flattened.getBoolean("stream"))
+        assertTrue(!flattened.has("stream_options"))
+        assertEquals("onetwo", flattened.getJSONArray("messages").getJSONObject(0).getString("content"))
+
+        val overridden = OpenAiChatCompletionsProvider.buildRequestJson(
+            AgentModelClient.ModelConfig(
+                providerSourceType = "openai", baseUrl = "https://api.openai.com/v1",
+                apiKey = "key", model = "gpt-5.6-sol", systemPrompt = "",
+                normalizeChatContent = true, normalizeChatContentOverride = false,
+            ),
+            messages,
+        )
+        assertTrue(overridden.getJSONArray("messages").getJSONObject(0).get("content") is JSONArray)
+    }
+
+    @Test
+    fun providerCompletesNonStreamingJsonResponses() {
+        val body = JSONObject().put(
+            "choices",
+            JSONArray().put(JSONObject().put("finish_reason", "stop").put(
+                "message", JSONObject().put("role", "assistant").put("content", "json answer"),
+            )),
+        ).toString()
+        withSseServer(body, contentType = "application/json") { baseUrl ->
+            val response = OpenAiChatCompletionsProvider.complete(
+                providerRequest(baseUrl) { it.copy(streamChatCompletions = false) },
+                AgentRunController(),
+            )
+            assertEquals("json answer", response.assistantMessage.textContent)
+        }
+    }
+
+    @Test
+    fun nonStreamingParserHandlesAssistantBlocksAndUsage() {
+        val body = JSONObject()
+            .put("choices", JSONArray().put(JSONObject()
+                .put("finish_reason", "tool_calls")
+                .put("message", JSONObject()
+                    .put("reasoning_content", "thinking")
+                    .put("content", "answer")
+                    .put("tool_calls", JSONArray().put(JSONObject()
+                        .put("id", "call_nonstream").put("type", "function")
+                        .put("function", JSONObject().put("name", "lookup")
+                            .put("arguments", JSONObject().put("q", 1).toString())))))))
+            .put("usage", JSONObject().put("prompt_tokens", 7).put("completion_tokens", 4).put("total_tokens", 11))
+        val events = mutableListOf<ProviderEvent>()
+        val response = OpenAiChatCompletionsStream.readNonStreaming(
+            body.toString(), AgentRunController(), emptySet(), onEvent = events::add,
+        )
+        assertEquals("answer", response.textContent)
+        assertEquals("thinking", response.reasoningContent)
+        assertEquals("call_nonstream", response.toolCalls.single().id)
+        assertEquals("lookup", response.toolCalls.single().name)
+        assertEquals(11, events.filterIsInstance<ProviderEvent.Usage>().single().usage.contextTokens)
+    }
+
     private fun providerRequest(
         baseUrl: String,
         configTransform: (AgentModelClient.ModelConfig) -> AgentModelClient.ModelConfig = { it },
@@ -1192,6 +1263,7 @@ class OpenAiChatCompletionsProviderTest {
         body: String,
         onRequest: (String) -> Unit = {},
         writeBody: ((OutputStream) -> Unit)? = null,
+        contentType: String = "text/event-stream",
         block: (String) -> Unit,
     ) {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -1200,7 +1272,7 @@ class OpenAiChatCompletionsProviderTest {
         server.createContext("/chat/completions") { exchange ->
             onRequest(exchange.requestBody.use { input -> input.readBytes().toString(Charsets.UTF_8) })
             val bytes = body.toByteArray(Charsets.UTF_8)
-            exchange.responseHeaders.add("Content-Type", "text/event-stream")
+            exchange.responseHeaders.add("Content-Type", contentType)
             exchange.sendResponseHeaders(200, if (writeBody == null) bytes.size.toLong() else 0)
             exchange.responseBody.use { output ->
                 if (writeBody == null) output.write(bytes) else writeBody(output)

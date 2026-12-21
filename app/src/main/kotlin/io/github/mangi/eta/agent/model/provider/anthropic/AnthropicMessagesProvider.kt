@@ -47,7 +47,15 @@ internal object AnthropicMessagesProvider : AgentProviderClient {
                 if (config.apiKey.isNotBlank()) {
                     add("x-api-key", config.apiKey)
                 }
-                ProviderRequestHeaders.mergeInto(this, config.baseUrl, config.customHeaders, request.sessionId)
+                ProviderRequestHeaders.mergeInto(
+                    this,
+                    config.baseUrl,
+                    config.customHeaders,
+                    request.sessionId,
+                    clientIdentityProfile = config.clientIdentityProfile,
+                    clientIdentityUserAgent = config.clientIdentityUserAgent,
+                    clientIdentityOriginator = config.clientIdentityOriginator,
+                )
             }
             .build()
         val bodyJson = buildRequestJson(

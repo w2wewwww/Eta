@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.provider
 
+import io.github.mangi.eta.data.model.ClientIdentityProfiles
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import okhttp3.Headers
@@ -19,6 +20,32 @@ class ProviderRequestHeadersTest {
         assertEquals("eta", headers["originator"])
         assertEquals("conversation-fixture", headers["session-id"])
         assertEquals("responses=experimental", headers["OpenAI-Beta"])
+    }
+
+    @Test
+    fun selectableIdentityAppliesToApiKeysButOfficialCodexAuthWins() {
+        val apiKey = Headers.Builder().also { builder ->
+            ProviderRequestHeaders.mergeInto(
+                builder,
+                "https://api.openai.com/v1",
+                listOf(CustomHeader("Originator", "provider-override")),
+                clientIdentityProfile = ClientIdentityProfiles.CODEX,
+            )
+        }.build()
+        assertTrue(apiKey["User-Agent"].orEmpty().startsWith("codex_cli_rs/0.179.0"))
+        assertEquals("provider-override", apiKey["originator"])
+
+        val subscription = Headers.Builder().also { builder ->
+            ProviderRequestHeaders.mergeInto(
+                builder,
+                "https://chatgpt.com/backend-api/codex",
+                emptyList(),
+                authMode = ProviderAuthModes.OPENAI_CHATGPT,
+                clientIdentityProfile = ClientIdentityProfiles.CODEX,
+            )
+        }.build()
+        assertEquals("Eta", subscription["User-Agent"])
+        assertEquals("eta", subscription["originator"])
     }
 
     @Test

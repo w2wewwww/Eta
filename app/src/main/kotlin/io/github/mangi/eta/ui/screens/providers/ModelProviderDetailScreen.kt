@@ -40,6 +40,7 @@ import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
+import io.github.mangi.eta.data.model.ApiProtocol
 import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.GeminiEndpointMode
 import io.github.mangi.eta.data.model.GeminiProviderSetting
@@ -49,6 +50,7 @@ import io.github.mangi.eta.data.model.withId
 import io.github.mangi.eta.data.model.withModels
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.provider.OfficialModelCatalog
+import io.github.mangi.eta.data.provider.ProviderConnectionProfile
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.catalog.RemoteModelFetcher
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
@@ -450,6 +452,40 @@ private fun ProviderConfigTab(
             onExpandedChange = { headersExpanded = it },
             onHeadersChange = { onDraftChange(draft.copy(headers = it)) },
         )
+
+        if (ProviderConnectionProfile.forAuthMode(draft.authMode) == null) {
+            item(key = "client_identity") {
+                ProviderClientIdentitySection(
+                    profile = draft.clientIdentityProfile,
+                    userAgent = draft.clientIdentityUserAgent,
+                    originator = draft.clientIdentityOriginator,
+                    customHeaders = draft.headers.map { it.header },
+                    includeCodexOriginator = true,
+                    onProfileChange = { onDraftChange(draft.copy(clientIdentityProfile = it)) },
+                    onUserAgentChange = { onDraftChange(draft.copy(clientIdentityUserAgent = it)) },
+                    onOriginatorChange = { onDraftChange(draft.copy(clientIdentityOriginator = it)) },
+                )
+            }
+        }
+
+        if (draft.protocol == ApiProtocol.OPENAI_CHAT_COMPLETIONS) {
+            item(key = "chat_completions_compatibility") {
+                ProviderSection(title = "Chat Completions 兼容选项") {
+                    SwitchPreference(
+                        title = "规范化消息 content",
+                        summary = "将纯文本内容块合并为字符串；包含图片的消息保留数组格式。",
+                        checked = draft.normalizeChatContent,
+                        onCheckedChange = { onDraftChange(draft.copy(normalizeChatContent = it)) },
+                    )
+                    SwitchPreference(
+                        title = "流式响应",
+                        summary = "关闭后使用普通 JSON 响应，适配不支持 SSE 的端点。",
+                        checked = draft.streamChatCompletions,
+                        onCheckedChange = { onDraftChange(draft.copy(streamChatCompletions = it)) },
+                    )
+                }
+            }
+        }
 
         providerCustomBodyEditor(
             customBodyJson = draft.customBodyJson,

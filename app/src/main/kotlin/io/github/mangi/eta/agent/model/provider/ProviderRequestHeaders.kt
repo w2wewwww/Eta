@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.provider
 
+import io.github.mangi.eta.data.model.ClientIdentityProfiles
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.agent.auth.CodexOAuth
 import io.github.mangi.eta.data.model.ProviderAuthModes
@@ -19,6 +20,9 @@ internal object ProviderRequestHeaders {
         sessionId: String = UUID.randomUUID().toString(),
         authMode: String = ProviderAuthModes.API_KEY,
         model: String? = null,
+        clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+        clientIdentityUserAgent: String = "",
+        clientIdentityOriginator: String = "",
     ) {
         val profile = ProviderConnectionProfile.forAuthMode(authMode)
         if (profile != null) {
@@ -27,6 +31,24 @@ internal object ProviderRequestHeaders {
             }
         }
         builder.set("User-Agent", "Eta")
+        if (profile == null) {
+            val identityError = ClientIdentityHeaders.validationError(
+                clientIdentityProfile,
+                clientIdentityUserAgent,
+                clientIdentityOriginator,
+            )
+            require(identityError == null) { identityError.orEmpty() }
+            CustomHeaderFilter.mergeInto(
+                builder,
+                ClientIdentityHeaders.resolve(
+                    clientIdentityProfile,
+                    clientIdentityUserAgent,
+                    clientIdentityOriginator,
+                    includeCodexOriginator = true,
+                ),
+            )
+        }
+        // Explicit provider/model headers remain the final override for API-key connections.
         CustomHeaderFilter.mergeInto(builder, customHeaders)
         if (profile == ProviderConnectionProfile.XAI_GROK) {
             builder.set("X-XAI-Token-Auth", "xai-grok-cli")

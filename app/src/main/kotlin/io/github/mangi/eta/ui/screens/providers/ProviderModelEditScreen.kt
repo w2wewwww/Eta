@@ -40,6 +40,7 @@ import io.github.mangi.eta.data.model.ApiProtocol
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
 import io.github.mangi.eta.data.model.ProviderSetting
+import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.provider.GeminiModelCapabilities
 import io.github.mangi.eta.data.provider.effectiveProtocol
@@ -64,10 +65,12 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val editableReasoningEfforts = listOf(
@@ -78,6 +81,8 @@ private val editableReasoningEfforts = listOf(
     ReasoningEffort.HIGH,
     ReasoningEffort.XHIGH,
     ReasoningEffort.MAX,
+    ReasoningEffort.ULTRA,
+    ReasoningEffort.PERSISTENT,
 )
 
 @Composable
@@ -207,6 +212,9 @@ private fun ProviderModelEditContent(
         TextFieldState(initialModel.effectiveMaxOutputTokens?.toString().orEmpty())
     }
 
+    var normalizeChatContentOverride by remember(formKey) {
+        mutableStateOf(initialModel.normalizeChatContentOverride)
+    }
     var reasoningOverrideActive by rememberSaveable(formKey) {
         mutableStateOf(
             initialModel.reasoningOverride != null || initialModel.reasoningCapabilitiesOverride != null,
@@ -240,10 +248,19 @@ private fun ProviderModelEditContent(
     var isSaving by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
+    val modelIdForEfforts = modelIdState.text.toString().trim().lowercase()
+    val supportsExtendedOpenAiEfforts = provider.sourceType == ProviderSourceTypes.OPENAI && (
+        modelIdForEfforts.startsWith("gpt-6") ||
+            modelIdForEfforts.startsWith("gpt-5.6") ||
+            initialCapabilities?.supportedEfforts?.contains(ReasoningEffort.ULTRA) == true
+        )
     val availableEfforts = when {
-        vertexGemini -> GeminiModelCapabilities.requestReasoningCapabilities(modelIdState.text.toString()).supportedEfforts
+        vertexGemini -> GeminiModelCapabilities.requestReasoningCapabilities(modelIdForEfforts).supportedEfforts
         nativeGemini -> GeminiModelCapabilities.configurableEfforts
-        else -> editableReasoningEfforts
+        else -> editableReasoningEfforts.filter { effort ->
+            effort != ReasoningEffort.ULTRA && effort != ReasoningEffort.PERSISTENT ||
+                supportsExtendedOpenAiEfforts
+        }
     }
     val contextText = contextWindowState.text.toString()
     val contextError = contextWindowInputError(contextText)
@@ -325,6 +342,7 @@ private fun ProviderModelEditContent(
         baseUrlOverride = if (allowProtocolOverride) rawBaseUrlOverride.takeIf(String::isNotEmpty) else initialModel.baseUrlOverride,
         contextWindowOverride = contextText.trim().takeIf(String::isNotEmpty)?.toInt(),
         maxOutputTokensOverride = maxOutputValue?.takeUnless { it == initialModel.maxOutputTokens },
+        normalizeChatContentOverride = normalizeChatContentOverride,
         reasoningOverride = reasoningEnabled.takeIf { reasoningOverrideActive },
         reasoningCapabilitiesOverride = if (reasoningOverrideActive && reasoningEnabled) {
             val canDisable = !nativeGemini && ReasoningEffort.OFF in selectedReasoningEfforts
@@ -565,6 +583,44 @@ private fun ProviderModelEditContent(
                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
             )
+        }
+
+        if (effectiveModelProtocol == ApiProtocol.OPENAI_CHAT_COMPLETIONS) {
+            item(key = "chat_content_format") {
+                SmallTitle(text = "Chat Completions content 格式")
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 8.dp),
+                ) {
+                    WindowSpinnerPreference(
+                        items = listOf(
+                            DropdownItem(text = "跟随提供商"),
+                            DropdownItem(text = "标准格式（不转换）"),
+                            DropdownItem(text = "纯文本 content 字符串"),
+                        ),
+                        selectedIndex = when (normalizeChatContentOverride) {
+                            null -> 0
+                            false -> 1
+                            true -> 2
+                        },
+                        title = "本模型 content 格式",
+                        summary = when (normalizeChatContentOverride) {
+                            null -> "使用提供商默认设置"
+                            false -> "不转换消息 content"
+                            true -> "将纯文本内容块合并为字符串（图片内容保持数组）"
+                        },
+                        onSelectedIndexChange = { index ->
+                            normalizeChatContentOverride = when (index) {
+                                1 -> false
+                                2 -> true
+                                else -> null
+                            }
+                        },
+                    )
+                }
+            }
         }
 
         item(key = "thinking") {

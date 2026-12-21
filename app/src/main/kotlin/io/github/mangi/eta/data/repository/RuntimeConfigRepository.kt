@@ -12,6 +12,8 @@ import io.github.mangi.eta.data.model.AssistantOverlaySettings
 import io.github.mangi.eta.data.model.ConversationTitleSettings
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
+import io.github.mangi.eta.data.model.OpenAiCompatibleProviderSetting
+import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderSourceTypes
@@ -360,6 +362,20 @@ internal object RuntimeConfigRepository {
                 ?: ReasoningEffort.OFF,
             reasoningCapabilities = reasoningCapabilities,
             customHeaders = provider.customHeaders + model.customHeaders,
+            clientIdentityProfile = provider.clientIdentityProfile,
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
+            normalizeChatContent = when (provider) {
+                is OpenAiCompatibleProviderSetting -> provider.normalizeChatContent
+                is CustomProviderSetting -> provider.normalizeChatContent
+                else -> false
+            },
+            normalizeChatContentOverride = model.normalizeChatContentOverride,
+            streamChatCompletions = when (provider) {
+                is OpenAiCompatibleProviderSetting -> provider.streamChatCompletions
+                is CustomProviderSetting -> provider.streamChatCompletions
+                else -> true
+            },
             customBody = provider.customBody + model.customBody,
         )
     }

@@ -4,6 +4,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.auth.CodexOAuth
 import io.github.mangi.eta.data.provider.ProviderConnectionProfile
 import io.github.mangi.eta.data.repository.ProviderCredentialRepository
+import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -62,6 +63,9 @@ internal object AuthorizedProviderHttp {
                 }
             } catch (failure: Throwable) {
                 controller.throwIfCancelled()
+                if (failure is IOException) {
+                    throw AgentHttpClient.networkFailure(request.url.toString(), failure)
+                }
                 throw failure
             } finally {
                 binding.close()

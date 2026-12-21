@@ -15,7 +15,10 @@ import io.github.mangi.eta.hook.colordirect.ColorDirectHooks
 import io.github.mangi.eta.hook.google.GoogleAppHooks
 import io.github.mangi.eta.hook.google.GoogleEligibilityHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsLauncherHooks
+import io.github.mangi.eta.hook.launcher.SuperPowerSaveHooks
+import io.github.mangi.eta.hook.opsynergy.OpsynergyHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsScreenSearchHooks
+import io.github.mangi.eta.hook.system.NotificationClickZoomHooks
 import io.github.mangi.eta.hook.system.SystemServerHooks
 import io.github.mangi.eta.hook.system.SystemUiHooks
 
@@ -59,9 +62,23 @@ class ModuleMain : XposedModule() {
                 }
             }
 
+            ModuleConfig.LAUNCHER_PACKAGE -> {
+                if (isCurrentPackageProcess(ModuleConfig.LAUNCHER_PACKAGE)) {
+                    recordInstallation(SuperPowerSaveHooks.install(this, logger, param.classLoader))
+                }
+            }
+
             ModuleConfig.SYSTEM_UI_PACKAGE -> {
                 if (currentProcessName == ModuleConfig.SYSTEM_UI_PACKAGE) {
-                    recordInstallation(SystemUiHooks.install(this, logger, param.classLoader))
+                    recordInstallation(
+                        HookInstallation.combine(
+                            group = "SystemUI",
+                            installations = listOf(
+                                SystemUiHooks.install(this, logger, param.classLoader),
+                                NotificationClickZoomHooks.install(this, logger, param.classLoader)
+                            )
+                        )
+                    )
                 }
             }
 
@@ -76,6 +93,12 @@ class ModuleMain : XposedModule() {
                             )
                         )
                     )
+                }
+            }
+
+            ModuleConfig.OPSYNERGY_PACKAGE -> {
+                if (isCurrentPackageProcess(ModuleConfig.OPSYNERGY_PACKAGE)) {
+                    recordInstallation(OpsynergyHooks.install(this, logger, param.classLoader))
                 }
             }
 
@@ -120,6 +143,8 @@ class ModuleMain : XposedModule() {
             processName == ModuleConfig.SYSTEM_UI_PACKAGE ||
             isPackageProcess(processName, ModuleConfig.GOOGLE_PACKAGE) ||
             isPackageProcess(processName, ModuleConfig.COLOR_DIRECT_PACKAGE) ||
+            isPackageProcess(processName, ModuleConfig.OPSYNERGY_PACKAGE) ||
+            isPackageProcess(processName, ModuleConfig.LAUNCHER_PACKAGE) ||
             processName == ModuleConfig.COLOROS_MEMORY_PACKAGE ||
             isPackageProcess(processName, ModuleConfig.XIAOAI_PACKAGE)
     }

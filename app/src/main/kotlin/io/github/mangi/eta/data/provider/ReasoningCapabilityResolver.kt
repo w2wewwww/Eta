@@ -13,6 +13,7 @@ internal object ReasoningCapabilityResolver {
         ReasoningEffort.XHIGH,
         ReasoningEffort.MAX,
     )
+    private val gptExtended = lowToMax + listOf(ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT)
     private val lowToXHigh = listOf(
         ReasoningEffort.LOW,
         ReasoningEffort.MEDIUM,
@@ -45,19 +46,19 @@ internal object ReasoningCapabilityResolver {
         val model = modelId.trim().lowercase()
         return when (sourceType) {
             ProviderSourceTypes.OPENAI -> when {
-                model == "gpt-6-astra" -> capabilities(lowToMax, mandatory = true)
+                model == "gpt-6-astra" -> capabilities(gptExtended, mandatory = true)
                 model == "gpt-6.1-sol" -> capabilities(
-                    lowToMax, mandatory = true, defaultEffort = ReasoningEffort.MEDIUM,
+                    gptExtended, mandatory = true, defaultEffort = ReasoningEffort.MEDIUM,
                 )
                 model == "gpt-6-sol" || model == "gpt-6-luna" -> capabilities(
-                    lowToMax,
+                    gptExtended,
                     canDisable = true,
                     defaultEffort = ReasoningEffort.MEDIUM,
                 )
                 model == "gpt-5.6" || model in setOf(
                     "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
                 ) -> capabilities(
-                    lowToMax,
+                    gptExtended,
                     canDisable = true,
                     defaultEffort = ReasoningEffort.MEDIUM,
                 )

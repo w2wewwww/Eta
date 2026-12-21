@@ -7,6 +7,8 @@ import io.github.mangi.eta.agent.model.provider.CustomHeaderFilter
 import io.github.mangi.eta.agent.model.provider.ProviderUrls
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
 import io.github.mangi.eta.data.model.ApiProtocol
+import io.github.mangi.eta.agent.model.provider.ClientIdentityHeaders
+import io.github.mangi.eta.data.model.ClientIdentityProfiles
 import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.CustomProviderSetting
@@ -39,6 +41,11 @@ internal data class ProviderConfigDraft(
     val headers: List<ProviderHeaderDraft> = emptyList(),
     val customBodyJson: String = "",
     val authMode: String = ProviderAuthModes.API_KEY,
+    val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    val clientIdentityUserAgent: String = "",
+    val clientIdentityOriginator: String = "",
+    val normalizeChatContent: Boolean = false,
+    val streamChatCompletions: Boolean = true,
     val vertexProject: String = "",
     val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
 ) {
@@ -52,6 +59,19 @@ internal data class ProviderConfigDraft(
                 baseUrl = profile?.baseUrl ?: provider.baseUrl,
                 apiKey = provider.apiKey,
                 authMode = provider.authMode,
+                clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+                clientIdentityUserAgent = provider.clientIdentityUserAgent,
+                clientIdentityOriginator = provider.clientIdentityOriginator,
+                normalizeChatContent = when (provider) {
+                    is OpenAiCompatibleProviderSetting -> provider.normalizeChatContent
+                    is CustomProviderSetting -> provider.normalizeChatContent
+                    else -> false
+                },
+                streamChatCompletions = when (provider) {
+                    is OpenAiCompatibleProviderSetting -> provider.streamChatCompletions
+                    is CustomProviderSetting -> provider.streamChatCompletions
+                    else -> true
+                },
                 systemPrompt = provider.systemPrompt.orEmpty(),
                 isEnabled = provider.isEnabled,
                 protocol = provider.effectiveProtocol(),
@@ -76,6 +96,11 @@ internal val ProviderConfigDraftSaver = mapSaver(
             "baseUrl" to draft.baseUrl,
             "apiKey" to draft.apiKey,
             "authMode" to draft.authMode,
+            "clientIdentityProfile" to draft.clientIdentityProfile,
+            "clientIdentityUserAgent" to draft.clientIdentityUserAgent,
+            "clientIdentityOriginator" to draft.clientIdentityOriginator,
+            "normalizeChatContent" to draft.normalizeChatContent,
+            "streamChatCompletions" to draft.streamChatCompletions,
             "systemPrompt" to draft.systemPrompt,
             "isEnabled" to draft.isEnabled,
             "protocol" to draft.protocol.wireId,
@@ -95,6 +120,11 @@ internal val ProviderConfigDraftSaver = mapSaver(
             baseUrl = state.getValue("baseUrl") as String,
             apiKey = state.getValue("apiKey") as String,
             authMode = state["authMode"] as? String ?: ProviderAuthModes.API_KEY,
+            clientIdentityProfile = ClientIdentityProfiles.normalize(state["clientIdentityProfile"] as? String),
+            clientIdentityUserAgent = state["clientIdentityUserAgent"] as? String ?: "",
+            clientIdentityOriginator = state["clientIdentityOriginator"] as? String ?: "",
+            normalizeChatContent = state["normalizeChatContent"] as? Boolean ?: false,
+            streamChatCompletions = state["streamChatCompletions"] as? Boolean ?: true,
             systemPrompt = state.getValue("systemPrompt") as String,
             isEnabled = state.getValue("isEnabled") as Boolean,
             protocol = ApiProtocol.fromWire(state["protocol"] as? String) ?: ApiProtocol.ANTHROPIC_MESSAGES,
@@ -121,6 +151,19 @@ internal fun buildUpdatedProvider(
     customHeaders: List<CustomHeader>,
     customBody: List<CustomBody> = source.customBody,
     authMode: String = source.authMode,
+    clientIdentityProfile: String = source.clientIdentityProfile,
+    clientIdentityUserAgent: String = source.clientIdentityUserAgent,
+    clientIdentityOriginator: String = source.clientIdentityOriginator,
+    normalizeChatContent: Boolean = when (source) {
+        is OpenAiCompatibleProviderSetting -> source.normalizeChatContent
+        is CustomProviderSetting -> source.normalizeChatContent
+        else -> false
+    },
+    streamChatCompletions: Boolean = when (source) {
+        is OpenAiCompatibleProviderSetting -> source.streamChatCompletions
+        is CustomProviderSetting -> source.streamChatCompletions
+        else -> true
+    },
     vertexProject: String = "",
     vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
 ): ProviderSetting {
@@ -145,9 +188,14 @@ internal fun buildUpdatedProvider(
                 systemPrompt = prompt,
                 models = source.models,
                 customHeaders = trimmedHeaders,
+                clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+                clientIdentityUserAgent = clientIdentityUserAgent,
+                clientIdentityOriginator = clientIdentityOriginator,
                 customBody = customBody,
                 createdAt = source.createdAt,
                 endpointMode = profile.endpointMode,
+                normalizeChatContent = normalizeChatContent,
+                streamChatCompletions = streamChatCompletions,
                 hostedWebSearchEnabled = hostedWebSearchEnabled,
                 authMode = authMode,
             )
@@ -164,9 +212,14 @@ internal fun buildUpdatedProvider(
                 systemPrompt = prompt,
                 models = source.models,
                 customHeaders = trimmedHeaders,
+                clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+                clientIdentityUserAgent = clientIdentityUserAgent,
+                clientIdentityOriginator = clientIdentityOriginator,
                 customBody = customBody,
                 createdAt = source.createdAt,
                 endpointMode = profile.endpointMode,
+                normalizeChatContent = normalizeChatContent,
+                streamChatCompletions = streamChatCompletions,
                 hostedWebSearchEnabled = hostedWebSearchEnabled,
                 authMode = authMode,
             )
@@ -232,9 +285,14 @@ internal fun buildUpdatedProvider(
                 systemPrompt = prompt,
                 models = source.models,
                 customHeaders = trimmedHeaders,
+                clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+                clientIdentityUserAgent = clientIdentityUserAgent,
+                clientIdentityOriginator = clientIdentityOriginator,
                 customBody = customBody,
                 createdAt = source.createdAt,
                 endpointMode = protocol.openAiEndpointMode,
+                normalizeChatContent = normalizeChatContent,
+                streamChatCompletions = streamChatCompletions,
                 hostedWebSearchEnabled = effectiveWebSearch,
                 authMode = authMode,
             )
@@ -251,9 +309,14 @@ internal fun buildUpdatedProvider(
                 systemPrompt = prompt,
                 models = source.models,
                 customHeaders = trimmedHeaders,
+                clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+                clientIdentityUserAgent = clientIdentityUserAgent,
+                clientIdentityOriginator = clientIdentityOriginator,
                 customBody = customBody,
                 createdAt = source.createdAt,
                 endpointMode = protocol.openAiEndpointMode,
+                normalizeChatContent = normalizeChatContent,
+                streamChatCompletions = streamChatCompletions,
                 hostedWebSearchEnabled = effectiveWebSearch,
                 authMode = authMode,
             )
@@ -278,6 +341,11 @@ internal fun ProviderConfigDraft.toProvider(source: ProviderSetting): ProviderSe
         anthropicVersion = anthropicVersion,
         customHeaders = headers.map { it.header },
         customBody = parsedCustomBody,
+        clientIdentityProfile = clientIdentityProfile,
+        clientIdentityUserAgent = clientIdentityUserAgent,
+        clientIdentityOriginator = clientIdentityOriginator,
+        normalizeChatContent = normalizeChatContent,
+        streamChatCompletions = streamChatCompletions,
         authMode = authMode,
         vertexProject = vertexProject,
         vertexLocation = vertexLocation,
@@ -350,6 +418,10 @@ internal fun validateProviderDraft(context: android.content.Context, draft: Prov
             return failure.message ?: context.getString(R.string.provider_i18n_vertex_config_invalid)
         }
     }
-    return CustomHeaderFilter.validationError(draft.headers.map { it.header })
+    return ClientIdentityHeaders.validationError(
+        draft.clientIdentityProfile,
+        draft.clientIdentityUserAgent,
+        draft.clientIdentityOriginator,
+    ) ?: CustomHeaderFilter.validationError(draft.headers.map { it.header })
         ?: customBodyValidationMessage(context, draft.customBodyJson)
 }

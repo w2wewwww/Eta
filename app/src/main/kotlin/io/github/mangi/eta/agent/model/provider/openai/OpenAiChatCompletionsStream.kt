@@ -226,6 +226,99 @@ internal object OpenAiChatCompletionsStream {
         )
     }
 
+    fun readNonStreaming(
+        body: String,
+        runController: AgentRunController,
+        existingToolCallIds: Set<String>,
+        origin: ProviderReplayOrigin = ProviderReplayOrigin.of(EndpointKind.CHAT_COMPLETIONS),
+        onEvent: (ProviderEvent) -> Unit,
+    ): AgentMessage.Assistant {
+        runController.throwIfCancelled()
+        val root = JSONObject(body)
+        throwStreamingErrorIfPresent(root)
+        val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            ?: throw AgentModelFailure.incompleteStream("模型接口未返回 choices[0]")
+        val source = choice.optJSONObject("message")
+            ?: throw AgentModelFailure.incompleteStream("模型接口未返回 assistant message")
+        val content = StringBuilder()
+        val thinking = StringBuilder()
+        var reasoningField: String? = null
+        var contentThinkingChunks = false
+        for (field in PLAIN_REASONING_FIELDS) {
+            val value = source.opt(field) as? String ?: continue
+            if (value.isNotEmpty()) {
+                reasoningField = field
+                thinking.append(value)
+                break
+            }
+        }
+        when (val raw = source.opt("content")) {
+            is String -> content.append(raw)
+            is JSONArray -> consumeStructuredContentDelta(
+                raw,
+                onThinking = {
+                    contentThinkingChunks = true
+                    if (thinking.isEmpty()) thinking.append(it)
+                },
+                onText = content::append,
+            )
+        }
+        var blockIndex = 0
+        fun emit(kind: AssistantBlockKind, text: String) {
+            if (text.isEmpty()) return
+            val index = blockIndex++
+            onEvent(ProviderEvent.BlockStart(kind, index))
+            onEvent(ProviderEvent.BlockDelta(kind, index, text))
+            onEvent(ProviderEvent.BlockEnd(kind, index, content = text))
+        }
+        emit(AssistantBlockKind.THINKING, thinking.toString())
+        emit(AssistantBlockKind.TEXT, content.toString())
+        val calls = linkedMapOf<Int, StreamingToolCall>()
+        val rawCalls = source.optJSONArray("tool_calls") ?: JSONArray()
+        for (position in 0 until rawCalls.length()) {
+            val raw = rawCalls.optJSONObject(position) ?: continue
+            val function = raw.optJSONObject("function")
+            calls[position] = StreamingToolCall(position, blockIndex++).apply {
+                id = raw.optString("id").takeIf(String::isNotBlank)
+                type = raw.optString("type").ifBlank { "function" }
+                name.append(function?.optString("name").orEmpty())
+                arguments.append(function?.optString("arguments").orEmpty())
+            }
+        }
+        resolveToolCallIds(calls.values, existingToolCallIds)
+        calls.values.forEach { call ->
+            onEvent(ProviderEvent.BlockStart(AssistantBlockKind.TOOL_CALL, call.contentIndex, call.id, call.name.toString()))
+            if (call.arguments.isNotEmpty()) onEvent(
+                ProviderEvent.BlockDelta(AssistantBlockKind.TOOL_CALL, call.contentIndex, call.arguments.toString()),
+            )
+            onEvent(ProviderEvent.BlockEnd(
+                AssistantBlockKind.TOOL_CALL, call.contentIndex, blockId = call.id,
+                name = call.name.toString(), content = call.arguments.toString(),
+            ))
+        }
+        parseUsage(root)?.let { onEvent(ProviderEvent.Usage(it)) }
+        val rawReason = choice.optString("finish_reason").takeUnless { it == "null" }.orEmpty()
+        val blocks = buildList {
+            if (thinking.isNotEmpty()) add(AgentAssistantBlock.Thinking(thinking = thinking.toString()))
+            if (content.isNotEmpty()) add(AgentAssistantBlock.Text(text = content.toString()))
+            calls.values.forEach { add(it.toBlock()) }
+        }
+        val replay = if (reasoningField != null || contentThinkingChunks) {
+            ProviderReplayState.OpenAiChatReasoning(
+                field = reasoningField,
+                contentThinkingChunks = contentThinkingChunks && reasoningField == null,
+                origin = origin,
+            )
+        } else null
+        runController.throwIfCancelled()
+        return AgentMessage.Assistant(
+            blocks = blocks,
+            stopReason = AssistantStopReason.fromWireValue(
+                rawReason.ifBlank { if (calls.isNotEmpty()) "tool_calls" else "stop" },
+            ),
+            rawStopReason = rawReason,
+        )
+    }
     private fun resolveToolCallIds(calls: Collection<StreamingToolCall>, existingIds: Set<String>) {
         if (calls.isEmpty()) return
         val reservedIds = existingIds.toMutableSet().apply {

@@ -129,6 +129,43 @@ class ProviderReasoningTest {
     }
 
     @Test
+    fun openAiUltraAndPersistentMapToCodexCompatibleValues() {
+        for (effortAndWire in listOf(
+            ReasoningEffort.ULTRA to "ultra",
+            ReasoningEffort.PERSISTENT to "disabled",
+        )) {
+            val chat = JSONObject()
+            ProviderReasoning.applyOpenAiCompatibleRequest(
+                chat,
+                config(ProviderSourceTypes.OPENAI, effortAndWire.first, "gpt-5.6-sol"),
+            )
+            assertEquals(effortAndWire.second, chat.getString("reasoning_effort"))
+
+            val responses = JSONObject()
+            ProviderReasoning.applyResponsesRequest(
+                responses,
+                config(ProviderSourceTypes.OPENAI, effortAndWire.first, "gpt-5.6-sol"),
+            )
+            assertEquals(effortAndWire.second, responses.getJSONObject("reasoning").getString("effort"))
+            if (effortAndWire.first == ReasoningEffort.PERSISTENT) {
+                assertFalse(responses.getJSONObject("reasoning").has("summary"))
+            }
+        }
+    }
+
+    @Test
+    fun extendedGptEffortsAreRejectedByOtherProviderDialects() {
+        for (effort in listOf(ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ProviderReasoning.applyOpenAiCompatibleRequest(
+                    JSONObject(),
+                    config(ProviderSourceTypes.XAI, effort),
+                )
+            }
+        }
+    }
+
+    @Test
     fun openAiOffUsesDocumentedNoneValue() {
         val request = JSONObject()
 
