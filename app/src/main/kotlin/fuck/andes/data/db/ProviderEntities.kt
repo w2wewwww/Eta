@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import fuck.andes.data.model.AnthropicProviderSetting
+import fuck.andes.data.model.ClientIdentityProfiles
 import fuck.andes.data.model.CustomBody
 import fuck.andes.data.model.CustomHeader
 import fuck.andes.data.model.CustomProviderSetting
@@ -45,6 +46,12 @@ internal data class ProviderEntity(
     @ColumnInfo(name = "hosted_web_search_enabled", defaultValue = "0")
     val hostedWebSearchEnabled: Boolean,
     @ColumnInfo(name = "anthropic_version") val anthropicVersion: String,
+    @ColumnInfo(name = "client_identity_profile", defaultValue = "'default'")
+    val clientIdentityProfile: String = ClientIdentityProfiles.DEFAULT,
+    @ColumnInfo(name = "client_identity_user_agent", defaultValue = "''")
+    val clientIdentityUserAgent: String = "",
+    @ColumnInfo(name = "client_identity_originator", defaultValue = "''")
+    val clientIdentityOriginator: String = "",
 )
 
 @Entity(
@@ -136,6 +143,9 @@ internal fun ProviderSetting.toEntity(): ProviderEntity =
             is AnthropicProviderSetting -> anthropicVersion
             else -> AnthropicProviderSetting.DEFAULT_ANTHROPIC_VERSION
         },
+        clientIdentityProfile = ClientIdentityProfiles.normalize(clientIdentityProfile),
+        clientIdentityUserAgent = clientIdentityUserAgent.trim(),
+        clientIdentityOriginator = clientIdentityOriginator.trim(),
     )
 
 internal fun ProviderSetting.toModelEntities(): List<ProviderModelEntity> =
@@ -163,6 +173,9 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             anthropicVersion = provider.anthropicVersion.ifBlank {
@@ -182,6 +195,9 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             endpointMode = provider.endpointMode.ifBlank { OpenAiEndpointMode.CHAT_COMPLETIONS },
@@ -202,6 +218,9 @@ internal fun ProviderWithModels.toDomain(): ProviderSetting {
             systemPrompt = provider.systemPrompt,
             models = domainModels,
             customHeaders = ProviderJson.decodeHeaders(provider.customHeadersJson),
+            clientIdentityProfile = ClientIdentityProfiles.normalize(provider.clientIdentityProfile),
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = ProviderJson.decodeBody(provider.customBodyJson),
             createdAt = provider.createdAt,
             endpointMode = provider.endpointMode.ifBlank { OpenAiEndpointMode.CHAT_COMPLETIONS },

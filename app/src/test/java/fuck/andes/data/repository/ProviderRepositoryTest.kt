@@ -119,6 +119,30 @@ class ProviderRepositoryTest {
     }
 
     @Test
+    fun clientIdentitySettingsSurviveProviderPersistenceAndReachRuntimeConfig() = runBlocking {
+        ProviderRepository.ensureBuiltInsMerged()
+        val provider = ProviderRepository.providerById(BuiltinProviders.OPENAI_ID)
+            as OpenAiCompatibleProviderSetting
+        ProviderRepository.updateProvider(
+            provider.copy(
+                clientIdentityProfile = "custom",
+                clientIdentityUserAgent = "TestClient/2",
+                clientIdentityOriginator = "test_android",
+            )
+        )
+
+        val restored = ProviderRepository.providerById(provider.id)!!
+        val runtime = RuntimeConfigRepository.buildRuntimeConfig(restored, restored.models.first())
+
+        assertEquals("custom", restored.clientIdentityProfile)
+        assertEquals("TestClient/2", restored.clientIdentityUserAgent)
+        assertEquals("test_android", restored.clientIdentityOriginator)
+        assertEquals("custom", runtime.clientIdentityProfile)
+        assertEquals("TestClient/2", runtime.clientIdentityUserAgent)
+        assertEquals("test_android", runtime.clientIdentityOriginator)
+    }
+
+    @Test
     fun selectedRuntimeConfigUsesUpdatedProviderApiKey() = runBlocking {
         ProviderRepository.ensureBuiltInsMerged()
         val provider = (ProviderRepository.providerById(BuiltinProviders.OPENAI_ID) as OpenAiCompatibleProviderSetting)

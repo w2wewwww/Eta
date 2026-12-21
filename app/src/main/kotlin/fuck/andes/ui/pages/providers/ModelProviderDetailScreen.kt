@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as LucideR
 import fuck.andes.FuckAndesApp
+import fuck.andes.agent.model.ClientIdentityHeaders
 import fuck.andes.data.model.AnthropicProviderSetting
 import fuck.andes.data.model.CustomProviderSetting
 import fuck.andes.data.model.OpenAiCompatibleProviderSetting
@@ -89,6 +90,9 @@ private data class ProviderConfigDraft(
     val streamChatCompletions: Boolean,
     val hostedWebSearchEnabled: Boolean,
     val anthropicVersion: String,
+    val clientIdentityProfile: String,
+    val clientIdentityUserAgent: String,
+    val clientIdentityOriginator: String,
 ) {
     companion object {
         fun from(provider: ProviderSetting): ProviderConfigDraft = ProviderConfigDraft(
@@ -113,6 +117,9 @@ private data class ProviderConfigDraft(
                 is AnthropicProviderSetting -> true
             },
             hostedWebSearchEnabled = provider.hostedWebSearchEnabled,
+            clientIdentityProfile = provider.clientIdentityProfile,
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             anthropicVersion = (provider as? AnthropicProviderSetting)?.anthropicVersion
                 ?: AnthropicProviderSetting.DEFAULT_ANTHROPIC_VERSION,
         )
@@ -389,6 +396,9 @@ private fun ProviderConfigTab(
                                         streamChatCompletions = draft.streamChatCompletions,
                                         hostedWebSearchEnabled = draft.hostedWebSearchEnabled,
                                         anthropicVersion = draft.anthropicVersion,
+                                        clientIdentityProfile = draft.clientIdentityProfile,
+                                        clientIdentityUserAgent = draft.clientIdentityUserAgent,
+                                        clientIdentityOriginator = draft.clientIdentityOriginator,
                                     )
                                 )
                             } finally {
@@ -398,6 +408,20 @@ private fun ProviderConfigTab(
                     },
                 )
             }
+        }
+
+        item(key = "client_identity") {
+            ProviderClientIdentitySection(
+                profile = draft.clientIdentityProfile,
+                userAgent = draft.clientIdentityUserAgent,
+                originator = draft.clientIdentityOriginator,
+                customHeaders = provider.customHeaders,
+                includeCodexOriginator = provider !is AnthropicProviderSetting &&
+                    draft.endpointMode == OpenAiEndpointMode.RESPONSES,
+                onProfileChange = { onDraftChange(draft.copy(clientIdentityProfile = it)) },
+                onUserAgentChange = { onDraftChange(draft.copy(clientIdentityUserAgent = it)) },
+                onOriginatorChange = { onDraftChange(draft.copy(clientIdentityOriginator = it)) },
+            )
         }
 
         item(key = "preferences_and_prompt") {
@@ -467,6 +491,9 @@ private fun ProviderConfigTab(
                                 streamChatCompletions = draft.streamChatCompletions,
                                 hostedWebSearchEnabled = draft.hostedWebSearchEnabled,
                                 anthropicVersion = draft.anthropicVersion,
+                                clientIdentityProfile = draft.clientIdentityProfile,
+                                clientIdentityUserAgent = draft.clientIdentityUserAgent,
+                                clientIdentityOriginator = draft.clientIdentityOriginator,
                             )
                             try {
                                 if (isNew) {
@@ -648,6 +675,9 @@ private fun buildUpdatedProvider(
     streamChatCompletions: Boolean,
     hostedWebSearchEnabled: Boolean,
     anthropicVersion: String,
+    clientIdentityProfile: String,
+    clientIdentityUserAgent: String,
+    clientIdentityOriginator: String,
 ): ProviderSetting {
     val prompt = systemPrompt.trim().takeIf { it.isNotBlank() }
     return when (source) {
@@ -657,6 +687,9 @@ private fun buildUpdatedProvider(
             apiKey = apiKey.trim(),
             systemPrompt = prompt,
             isEnabled = isEnabled,
+            clientIdentityProfile = clientIdentityProfile,
+            clientIdentityUserAgent = clientIdentityUserAgent.trim(),
+            clientIdentityOriginator = clientIdentityOriginator.trim(),
             endpointMode = endpointMode,
             normalizeChatContent = normalizeChatContent,
             streamChatCompletions = streamChatCompletions,
@@ -668,6 +701,9 @@ private fun buildUpdatedProvider(
             apiKey = apiKey.trim(),
             systemPrompt = prompt,
             isEnabled = isEnabled,
+            clientIdentityProfile = clientIdentityProfile,
+            clientIdentityUserAgent = clientIdentityUserAgent.trim(),
+            clientIdentityOriginator = clientIdentityOriginator.trim(),
             endpointMode = endpointMode,
             normalizeChatContent = normalizeChatContent,
             streamChatCompletions = streamChatCompletions,
@@ -679,12 +715,20 @@ private fun buildUpdatedProvider(
             apiKey = apiKey.trim(),
             systemPrompt = prompt,
             isEnabled = isEnabled,
+            clientIdentityProfile = clientIdentityProfile,
+            clientIdentityUserAgent = clientIdentityUserAgent.trim(),
+            clientIdentityOriginator = clientIdentityOriginator.trim(),
             anthropicVersion = anthropicVersion.trim().ifBlank { AnthropicProviderSetting.DEFAULT_ANTHROPIC_VERSION },
         )
     }
 }
 
 private fun validateProviderDraft(context: android.content.Context, draft: ProviderConfigDraft): String? {
+    ClientIdentityHeaders.validationError(
+        draft.clientIdentityProfile,
+        draft.clientIdentityUserAgent,
+        draft.clientIdentityOriginator,
+    )?.let { return it }
     if (draft.name.isBlank()) return context.getString(R.string.page_name_cannot_be_empty_ca8984)
     val uri = runCatching { java.net.URI(draft.baseUrl.trim()) }.getOrNull()
     if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {

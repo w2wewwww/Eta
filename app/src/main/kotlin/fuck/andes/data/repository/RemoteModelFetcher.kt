@@ -1,7 +1,7 @@
 package fuck.andes.data.repository
 
 import fuck.andes.agent.model.AgentHttpClient
-import fuck.andes.agent.model.CustomHeaderFilter
+import fuck.andes.agent.model.ClientIdentityHeaders
 import fuck.andes.agent.model.ProviderUrls
 import fuck.andes.data.model.AnthropicProviderSetting
 import fuck.andes.data.model.Model
@@ -71,7 +71,14 @@ internal object RemoteModelFetcher {
                         if (provider.apiKey.isNotBlank()) {
                             add("Authorization", "Bearer ${provider.apiKey}")
                         }
-                        CustomHeaderFilter.mergeInto(this, provider.customHeaders)
+                        ClientIdentityHeaders.mergeInto(
+                            builder = this,
+                            profile = provider.clientIdentityProfile,
+                            customUserAgent = provider.clientIdentityUserAgent,
+                            customOriginator = provider.clientIdentityOriginator,
+                            customHeaders = provider.customHeaders,
+                            includeCodexOriginator = false,
+                        )
                     }
                     .build()
             )
@@ -91,7 +98,14 @@ internal object RemoteModelFetcher {
                         if (provider.apiKey.isNotBlank()) {
                             add("x-api-key", provider.apiKey)
                         }
-                        CustomHeaderFilter.mergeInto(this, provider.customHeaders)
+                        ClientIdentityHeaders.mergeInto(
+                            builder = this,
+                            profile = provider.clientIdentityProfile,
+                            customUserAgent = provider.clientIdentityUserAgent,
+                            customOriginator = provider.clientIdentityOriginator,
+                            customHeaders = provider.customHeaders,
+                            includeCodexOriginator = false,
+                        )
                     }
                     .build()
             )

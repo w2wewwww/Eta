@@ -54,6 +54,7 @@ class FuckAndesDatabaseMigrationTest {
                 FuckAndesDatabase.MIGRATION_18_19,
                 FuckAndesDatabase.MIGRATION_19_20,
                 FuckAndesDatabase.MIGRATION_20_21,
+                FuckAndesDatabase.MIGRATION_21_22,
             )
             .build()
         try {
@@ -112,6 +113,9 @@ class FuckAndesDatabaseMigrationTest {
             assertEquals(null, runBlocking(Dispatchers.IO) { database.conversationDao().state() })
             assertEquals(listOf("built-in", "manual"), provider.models.map { it.modelId })
             assertEquals(false, provider.hostedWebSearchEnabled)
+            assertEquals("default", provider.clientIdentityProfile)
+            assertEquals("", provider.clientIdentityUserAgent)
+            assertEquals("", provider.clientIdentityOriginator)
             assertEquals(false, migratedMessage.isEdited)
             assertEquals(emptyList<RuntimeInFlightRunWithEvents>(), inFlightRuns)
             assertEquals(listOf("mcp-1"), mcpServers.map { it.id })

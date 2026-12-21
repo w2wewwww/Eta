@@ -105,6 +105,9 @@ internal object AgentRuntimeWire {
     private const val KEY_REASONING_CAPABILITIES_JSON = "reasoning_capabilities_json"
     private const val KEY_EXTRA_BODY_JSON = "extra_body_json"
     private const val KEY_CUSTOM_HEADERS_JSON = "custom_headers_json"
+    private const val KEY_CLIENT_IDENTITY_PROFILE = "client_identity_profile"
+    private const val KEY_CLIENT_IDENTITY_USER_AGENT = "client_identity_user_agent"
+    private const val KEY_CLIENT_IDENTITY_ORIGINATOR = "client_identity_originator"
     private const val KEY_CUSTOM_BODY_JSON = "custom_body_json"
     private const val KEY_IMAGES = "images"
     private const val KEY_HISTORY = "history"
@@ -273,6 +276,9 @@ internal object AgentRuntimeWire {
         }
         putString(KEY_EXTRA_BODY_JSON, request.config.extraBodyJson)
         putString(KEY_CUSTOM_HEADERS_JSON, json.encodeToString(request.config.customHeaders))
+        putString(KEY_CLIENT_IDENTITY_PROFILE, request.config.clientIdentityProfile)
+        putString(KEY_CLIENT_IDENTITY_USER_AGENT, request.config.clientIdentityUserAgent)
+        putString(KEY_CLIENT_IDENTITY_ORIGINATOR, request.config.clientIdentityOriginator)
         putString(KEY_CUSTOM_BODY_JSON, json.encodeToString(request.config.customBody))
         request.handoff?.let { putBundle(KEY_HANDOFF, toBundle(it)) }
         putParcelableArrayList(
@@ -413,6 +419,12 @@ internal object AgentRuntimeWire {
                 ),
                 extraBodyJson = bundle.getString(KEY_EXTRA_BODY_JSON).orEmpty(),
                 customHeaders = decodeCustomHeaders(bundle.getString(KEY_CUSTOM_HEADERS_JSON)),
+                clientIdentityProfile =
+                    fuck.andes.data.model.ClientIdentityProfiles.normalize(
+                        bundle.getString(KEY_CLIENT_IDENTITY_PROFILE)
+                    ),
+                clientIdentityUserAgent = bundle.getString(KEY_CLIENT_IDENTITY_USER_AGENT).orEmpty(),
+                clientIdentityOriginator = bundle.getString(KEY_CLIENT_IDENTITY_ORIGINATOR).orEmpty(),
                 customBody = decodeCustomBody(bundle.getString(KEY_CUSTOM_BODY_JSON))
             ),
             history = bundle.getParcelableArrayList(KEY_HISTORY, Bundle::class.java).orEmpty().map { message ->

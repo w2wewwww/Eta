@@ -63,7 +63,16 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                     add("Authorization", "Bearer ${config.apiKey}")
                 }
             }
-            .also { CustomHeaderFilter.mergeInto(it, config.customHeaders) }
+            .also { headers ->
+                ClientIdentityHeaders.mergeInto(
+                    builder = headers,
+                    profile = config.clientIdentityProfile,
+                    customUserAgent = config.clientIdentityUserAgent,
+                    customOriginator = config.clientIdentityOriginator,
+                    customHeaders = config.customHeaders,
+                    includeCodexOriginator = false,
+                )
+            }
             .build()
 
         // String.toRequestBody() appends charset=utf-8 when the media type has no charset.

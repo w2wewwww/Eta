@@ -51,7 +51,15 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             .apply {
                 if (config.apiKey.isNotBlank()) add("Authorization", "Bearer ${config.apiKey}")
             }
-            .also { CustomHeaderFilter.mergeInto(it, config.customHeaders) }
+            .also { headers ->
+                ClientIdentityHeaders.mergeInto(
+                    builder = headers,
+                    profile = config.clientIdentityProfile,
+                    customUserAgent = config.clientIdentityUserAgent,
+                    customOriginator = config.clientIdentityOriginator,
+                    customHeaders = config.customHeaders,
+                )
+            }
             .build()
         val httpRequest = Request.Builder()
             .url(ProviderUrls.openAiResponsesUrl(config.baseUrl))

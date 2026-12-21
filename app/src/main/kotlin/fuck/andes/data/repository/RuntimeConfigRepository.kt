@@ -143,6 +143,9 @@ internal object RuntimeConfigRepository {
                 ?: ReasoningEffort.OFF,
             reasoningCapabilities = reasoningCapabilities,
             customHeaders = provider.customHeaders + model.customHeaders,
+            clientIdentityProfile = provider.clientIdentityProfile,
+            clientIdentityUserAgent = provider.clientIdentityUserAgent,
+            clientIdentityOriginator = provider.clientIdentityOriginator,
             customBody = provider.customBody + model.customBody,
         )
     }

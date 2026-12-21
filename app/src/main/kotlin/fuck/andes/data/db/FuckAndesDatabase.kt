@@ -23,7 +23,7 @@ import androidx.room.migration.Migration
         SkillRegistryEntity::class,
         McpServerEntity::class,
     ],
-    version = 21,
+    version = 22,
     exportSchema = false,
 )
 internal abstract class FuckAndesDatabase : RoomDatabase() {
@@ -60,6 +60,7 @@ internal abstract class FuckAndesDatabase : RoomDatabase() {
                         MIGRATION_18_19,
                         MIGRATION_19_20,
                         MIGRATION_20_21,
+                        MIGRATION_21_22,
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
@@ -112,6 +113,21 @@ internal abstract class FuckAndesDatabase : RoomDatabase() {
 
         internal val MIGRATION_19_20 = Migration(19, 20) { database ->
             database.execSQL("ALTER TABLE model_providers ADD COLUMN stream_chat_completions INTEGER NOT NULL DEFAULT 1")
+        }
+
+        internal val MIGRATION_21_22 = Migration(21, 22) { database ->
+            database.execSQL(
+                "ALTER TABLE model_providers ADD COLUMN client_identity_profile " +
+                    "TEXT NOT NULL DEFAULT 'default'"
+            )
+            database.execSQL(
+                "ALTER TABLE model_providers ADD COLUMN client_identity_user_agent " +
+                    "TEXT NOT NULL DEFAULT ''"
+            )
+            database.execSQL(
+                "ALTER TABLE model_providers ADD COLUMN client_identity_originator " +
+                    "TEXT NOT NULL DEFAULT ''"
+            )
         }
 
         internal val MIGRATION_20_21 = Migration(20, 21) { database ->

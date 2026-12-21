@@ -229,6 +229,9 @@ internal object AgentModelClient {
         val reasoningCapabilities: ModelReasoningCapabilities? = null,
         val extraBodyJson: String = "",
         val customHeaders: List<CustomHeader> = emptyList(),
+        val clientIdentityProfile: String = fuck.andes.data.model.ClientIdentityProfiles.DEFAULT,
+        val clientIdentityUserAgent: String = "",
+        val clientIdentityOriginator: String = "",
         val customBody: List<CustomBody> = emptyList()
     ) {
         init {

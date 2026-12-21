@@ -287,6 +287,28 @@ class AgentRuntimeWireTest {
     }
 
     @Test
+    fun clientIdentityConfigSurvivesRuntimeBundleRoundTrip() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "run-client-identity",
+            prompt = "test",
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://example.test/v1",
+                apiKey = "test-key",
+                model = "model",
+                systemPrompt = "",
+                clientIdentityProfile = "custom",
+                clientIdentityUserAgent = "TestClient/3",
+                clientIdentityOriginator = "test_android",
+            ),
+            images = emptyList(),
+        )
+        val restored = AgentRuntimeWire.runRequestFromBundle(AgentRuntimeWire.toLegacyBundle(request))
+        assertEquals("custom", restored.config.clientIdentityProfile)
+        assertEquals("TestClient/3", restored.config.clientIdentityUserAgent)
+        assertEquals("test_android", restored.config.clientIdentityOriginator)
+    }
+
+    @Test
     fun legacyRunRequestBundleDefaultsBrowserToolsToEnabled() {
         val request = AgentRuntimeWire.RunRequest(
             runId = "run-legacy",

@@ -43,7 +43,14 @@ internal object AnthropicMessagesProvider : AgentProviderClient {
                 if (config.apiKey.isNotBlank()) {
                     add("x-api-key", config.apiKey)
                 }
-                CustomHeaderFilter.mergeInto(this, config.customHeaders)
+                ClientIdentityHeaders.mergeInto(
+                    builder = this,
+                    profile = config.clientIdentityProfile,
+                    customUserAgent = config.clientIdentityUserAgent,
+                    customOriginator = config.clientIdentityOriginator,
+                    customHeaders = config.customHeaders,
+                    includeCodexOriginator = false,
+                )
             }
             .build()
         val httpRequest = Request.Builder()
