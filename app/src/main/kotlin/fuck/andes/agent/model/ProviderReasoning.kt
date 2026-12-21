@@ -45,17 +45,22 @@ internal object ProviderReasoning {
     ) {
         if (config.reasoningCapabilities == null) return
         val effort = validatedEffort(config)
-        if (sourceType(config) == ProviderSourceTypes.OPENAI && effort == ReasoningEffort.MAX) {
-            unsupportedEffort("OpenAI", effort)
+        val wireEffort = when (effort) {
+            // Codex keeps Persistent as a local UI value; Responses uses disabled.
+            ReasoningEffort.PERSISTENT -> "disabled"
+            ReasoningEffort.OFF -> "none"
+            else -> effort.wireValue
         }
         request.put(
             "reasoning",
             JSONObject().apply {
-                if (effort == ReasoningEffort.OFF) {
-                    put("effort", "none")
-                } else {
+                if (effort == ReasoningEffort.DEFAULT) {
                     put("summary", "auto")
-                    if (effort != ReasoningEffort.DEFAULT) put("effort", effort.wireValue)
+                } else {
+                    put("effort", wireEffort)
+                    if (effort != ReasoningEffort.OFF && effort != ReasoningEffort.PERSISTENT) {
+                        put("summary", "auto")
+                    }
                 }
             },
         )
@@ -150,7 +155,9 @@ internal object ProviderReasoning {
             ReasoningEffort.MEDIUM -> 16_384
             ReasoningEffort.HIGH -> 32_768
             ReasoningEffort.XHIGH -> 65_536
-            ReasoningEffort.MAX -> config.reasoningCapabilities?.maxBudgetTokens ?: 65_536
+            ReasoningEffort.MAX,
+            ReasoningEffort.ULTRA -> config.reasoningCapabilities?.maxBudgetTokens ?: 65_536
+            ReasoningEffort.PERSISTENT -> unsupportedEffort("百炼 Qwen", effort)
             ReasoningEffort.OFF,
             ReasoningEffort.DEFAULT -> return
         }
@@ -184,7 +191,9 @@ internal object ProviderReasoning {
             ReasoningEffort.MEDIUM -> 4_096
             ReasoningEffort.HIGH -> 8_192
             ReasoningEffort.XHIGH -> 16_384
-            ReasoningEffort.MAX -> 32_768
+            ReasoningEffort.MAX,
+            ReasoningEffort.ULTRA -> 32_768
+            ReasoningEffort.PERSISTENT -> unsupportedEffort("SiliconFlow", effort)
             ReasoningEffort.OFF,
             ReasoningEffort.DEFAULT -> return
         }.coerceAtMost(config.reasoningCapabilities?.maxBudgetTokens ?: 32_768)
@@ -203,7 +212,9 @@ internal object ProviderReasoning {
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.HIGH -> ReasoningEffort.HIGH
                 ReasoningEffort.XHIGH,
-                ReasoningEffort.MAX -> ReasoningEffort.MAX
+                ReasoningEffort.MAX,
+                ReasoningEffort.ULTRA -> ReasoningEffort.MAX
+                ReasoningEffort.PERSISTENT -> unsupportedEffort("DeepSeek", effort)
                 ReasoningEffort.DEFAULT,
                 ReasoningEffort.OFF -> return
             }
@@ -273,8 +284,13 @@ internal object ProviderReasoning {
     }
 
     private fun applyOpenAi(request: JSONObject, effort: ReasoningEffort) {
-        if (effort == ReasoningEffort.MAX) unsupportedEffort("OpenAI", effort)
-        applyNamedReasoningEffort(request, effort)
+        val wireEffort = when (effort) {
+            // Codex-compatible local sentinel; the public Responses API uses disabled.
+            ReasoningEffort.PERSISTENT -> "disabled"
+            ReasoningEffort.OFF -> "none"
+            else -> effort.wireValue
+        }
+        request.put("reasoning_effort", wireEffort)
     }
 
     private fun applyNamedReasoningEffort(request: JSONObject, effort: ReasoningEffort) {

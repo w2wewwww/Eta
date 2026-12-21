@@ -61,6 +61,9 @@ class ProviderRepositoryTest {
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.HIGH,
                 ReasoningEffort.XHIGH,
+                ReasoningEffort.MAX,
+                ReasoningEffort.ULTRA,
+                ReasoningEffort.PERSISTENT,
             ),
             providers.getValue(BuiltinProviders.OPENAI_ID)
                 .models

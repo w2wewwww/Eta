@@ -103,6 +103,8 @@ private val editableReasoningEfforts = listOf(
     ReasoningEffort.HIGH,
     ReasoningEffort.XHIGH,
     ReasoningEffort.MAX,
+    ReasoningEffort.ULTRA,
+    ReasoningEffort.PERSISTENT,
 )
 
 internal fun contextWindowInputError(

@@ -69,12 +69,33 @@ class ProviderReasoningTest {
     }
 
     @Test
-    fun openAiRejectsUnsupportedMaxEffort() {
-        assertThrows(IllegalArgumentException::class.java) {
+    fun openAiForwardsMaxUltraAndPersistentCompatibilityValues() {
+        listOf(
+            ReasoningEffort.MAX to "max",
+            ReasoningEffort.ULTRA to "ultra",
+            ReasoningEffort.PERSISTENT to "disabled",
+        ).forEach { (effort, expected) ->
+            val request = JSONObject()
             ProviderReasoning.applyOpenAiCompatibleRequest(
-                JSONObject(),
-                config(source = ProviderSourceTypes.OPENAI, effort = ReasoningEffort.MAX),
+                request,
+                config(source = ProviderSourceTypes.OPENAI, effort = effort),
             )
+            assertEquals(expected, request.getString("reasoning_effort"))
+        }
+    }
+
+    @Test
+    fun openAiResponsesMapsPersistentToDisabledAndKeepsUltra() {
+        listOf(
+            ReasoningEffort.PERSISTENT to "disabled",
+            ReasoningEffort.ULTRA to "ultra",
+        ).forEach { (effort, expected) ->
+            val request = JSONObject()
+            ProviderReasoning.applyResponsesRequest(
+                request,
+                config(source = ProviderSourceTypes.OPENAI, effort = effort),
+            )
+            assertEquals(expected, request.getJSONObject("reasoning").getString("effort"))
         }
     }
 

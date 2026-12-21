@@ -19,6 +19,9 @@ internal object ReasoningCapabilityResolver {
         ReasoningEffort.MEDIUM,
         ReasoningEffort.HIGH,
         ReasoningEffort.XHIGH,
+        ReasoningEffort.MAX,
+        ReasoningEffort.ULTRA,
+        ReasoningEffort.PERSISTENT,
     )
 
     fun resolve(

@@ -12,7 +12,7 @@ class ReasoningCapabilityResolverTest {
     @Test
     fun userFacingEffortLabelsAreStableEnglishValues() {
         assertEquals(
-            listOf("Off", "Default", "Minimal", "Low", "Medium", "High", "XHigh", "Max"),
+            listOf("Off", "Default", "Minimal", "Low", "Medium", "High", "XHigh", "Max", "Ultra", "Persistent"),
             ReasoningEffort.entries.map(ReasoningEffort::displayName),
         )
     }
@@ -42,6 +42,28 @@ class ReasoningCapabilityResolverTest {
             pro.selectableEfforts,
         )
         assertEquals(ReasoningEffort.HIGH, pro.normalize(ReasoningEffort.XHIGH))
+    }
+
+    @Test
+    fun openAiGptCatalogExposesCodexCompatibleUltraAndPersistentLevels() {
+        val capabilities = resolve(ProviderSourceTypes.OPENAI, "gpt-5.6-terra")
+
+        assertEquals(
+            listOf(
+                ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.MINIMAL,
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.XHIGH,
+                ReasoningEffort.MAX,
+                ReasoningEffort.ULTRA,
+                ReasoningEffort.PERSISTENT,
+            ),
+            capabilities.selectableEfforts,
+        )
+        assertEquals(ReasoningEffort.PERSISTENT, capabilities.normalize(ReasoningEffort.PERSISTENT))
     }
 
     @Test
