@@ -1,8 +1,8 @@
 package fuck.andes.agent.model
 
 internal object ProviderUrls {
-    fun normalizeBaseUrl(baseUrl: String): String =
-        baseUrl.trim().trimEnd('/')
+    // 域名决定服务和凭据归属，不能因为某条线路的 TLS 故障静默替换成另一个域名。
+    fun normalizeBaseUrl(baseUrl: String): String = baseUrl.trim().trimEnd('/')
 
     fun openAiChatCompletionsUrl(baseUrl: String): String =
         appendPath(baseUrl, "chat/completions")
