@@ -151,6 +151,20 @@ androidComponents {
     }
 }
 
+// 兼容旧版 fork workflow 的固定 app-debug.apk 产物路径；版本化 APK 仍保留为主产物。
+val copyDebugApkAlias = tasks.register("copyDebugApkAlias") {
+    doLast {
+        val outputDir = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
+        val source = outputDir.listFiles()
+            ?.firstOrNull { it.extension == "apk" && it.name != "app-debug.apk" }
+            ?: error("未找到版本化 Debug APK")
+        source.copyTo(outputDir.resolve("app-debug.apk"), overwrite = true)
+    }
+}
+tasks.named("assembleDebug") {
+    finalizedBy(copyDebugApkAlias)
+}
+
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
     implementation(libs.jsoup)
