@@ -40,7 +40,6 @@ import io.github.mangi.eta.data.model.ApiProtocol
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
 import io.github.mangi.eta.data.model.ProviderSetting
-import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.provider.GeminiModelCapabilities
 import io.github.mangi.eta.data.provider.effectiveProtocol
@@ -249,10 +248,16 @@ private fun ProviderModelEditContent(
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val modelIdForEfforts = modelIdState.text.toString().trim().lowercase()
-    val supportsExtendedOpenAiEfforts = provider.sourceType == ProviderSourceTypes.OPENAI && (
+    // Extended GPT levels belong to the OpenAI-compatible wire protocol, not to
+    // the provider brand.  Custom gateways (for example a Codex-compatible
+    // relay) commonly expose the same GPT model while their source type is
+    // still `custom`; hiding the chips here made the capability override
+    // impossible to edit after migration.
+    val supportsExtendedOpenAiEfforts = effectiveModelProtocol.isOpenAi && (
         modelIdForEfforts.startsWith("gpt-6") ||
             modelIdForEfforts.startsWith("gpt-5.6") ||
-            initialCapabilities?.supportedEfforts?.contains(ReasoningEffort.ULTRA) == true
+            initialCapabilities?.supportedEfforts?.contains(ReasoningEffort.ULTRA) == true ||
+            initialCapabilities?.supportedEfforts?.contains(ReasoningEffort.PERSISTENT) == true
         )
     val availableEfforts = when {
         vertexGemini -> GeminiModelCapabilities.requestReasoningCapabilities(modelIdForEfforts).supportedEfforts

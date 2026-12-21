@@ -154,6 +154,26 @@ class ProviderReasoningTest {
     }
 
     @Test
+    fun customOpenAiRelayMayEncodeExplicitlyAdvertisedExtendedEfforts() {
+        val capabilities = ModelReasoningCapabilities(
+            supportedEfforts = listOf(ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT),
+            canDisable = true,
+        )
+        for (effort in listOf(ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT)) {
+            val request = JSONObject()
+            ProviderReasoning.applyResponsesRequest(
+                request,
+                config(ProviderSourceTypes.CUSTOM, effort, "gpt-6.2-sol")
+                    .copy(reasoningCapabilities = capabilities),
+            )
+            assertEquals(
+                if (effort == ReasoningEffort.ULTRA) "ultra" else "disabled",
+                request.getJSONObject("reasoning").getString("effort"),
+            )
+        }
+    }
+
+    @Test
     fun extendedGptEffortsAreRejectedByOtherProviderDialects() {
         for (effort in listOf(ReasoningEffort.ULTRA, ReasoningEffort.PERSISTENT)) {
             assertThrows(IllegalArgumentException::class.java) {

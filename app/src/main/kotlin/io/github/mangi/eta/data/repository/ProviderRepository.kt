@@ -27,6 +27,7 @@ import io.github.mangi.eta.data.model.withSortOrder
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.provider.OfficialModelCatalog
 import io.github.mangi.eta.data.provider.ProviderSourceRegistry
+import io.github.mangi.eta.data.provider.effectiveProtocol
 import io.github.mangi.eta.data.model.ProviderSourceTypes
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +222,15 @@ internal object ProviderRepository {
                         fillOpenAiContextWindows(requireNotNull(providerById(provider.id)))
                     }
                 }
+                if (appliedRevision < 7) {
+                    // The official-main merge retained the model row but lost
+                    // the two GPT extended levels on explicit capability
+                    // overrides.  Repair only the known migrated model once;
+                    // later user edits are not overwritten.
+                    current.filter { it.effectiveProtocol().isOpenAi }.forEach { provider ->
+                        repairMergedExtendedGptCapabilities(provider)
+                    }
+                }
                 SettingsDataStore.setOfficialModelCatalogRevision(OfficialModelCatalog.CURRENT_REVISION)
             }
         }
@@ -239,6 +249,20 @@ internal object ProviderRepository {
         val nextOrder = (retained.maxOfOrNull { it.sortOrder } ?: -1) + 1
         val updated = retained + additions.filterNot { it.modelId.normalizedModelId() in existingIds }
             .mapIndexed { index, model -> model.copy(id = newId(), sortOrder = nextOrder + index) }
+        if (updated != provider.models) replaceModels(provider.id, updated)
+    }
+
+    private suspend fun repairMergedExtendedGptCapabilities(provider: ProviderSetting) {
+        val updated = provider.models.map { model ->
+            val capabilities = model.reasoningCapabilitiesOverride ?: return@map model
+            if (!model.modelId.trim().equals("gpt-6.2-sol", ignoreCase = true)) return@map model
+            val supported = (capabilities.supportedEfforts +
+                ReasoningEffort.ULTRA + ReasoningEffort.PERSISTENT).distinct()
+            if (supported == capabilities.supportedEfforts) return@map model
+            model.copy(
+                reasoningCapabilitiesOverride = capabilities.copy(supportedEfforts = supported),
+            )
+        }
         if (updated != provider.models) replaceModels(provider.id, updated)
     }
 

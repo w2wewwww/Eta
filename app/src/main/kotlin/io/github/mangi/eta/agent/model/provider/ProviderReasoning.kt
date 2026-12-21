@@ -259,10 +259,19 @@ internal object ProviderReasoning {
         effort: ReasoningEffort,
         dialectLabel: String,
     ) {
-        if ((effort == ReasoningEffort.ULTRA || effort == ReasoningEffort.PERSISTENT) &&
-            config.providerSourceType != ProviderSourceTypes.OPENAI
-        ) {
-            unsupportedEffort(dialectLabel, effort)
+        if (effort == ReasoningEffort.ULTRA || effort == ReasoningEffort.PERSISTENT) {
+            // A custom OpenAI-compatible gateway may legitimately serve GPT
+            // extended levels.  Prefer the model's explicit capability
+            // declaration over the provider-brand heuristic; still reject an
+            // undeclared extended level for unrelated provider dialects.
+            val explicitlyAdvertised = config.reasoningCapabilities
+                ?.supportedEfforts
+                ?.contains(effort) == true
+            val isOpenAiCompatibleCustomRelay =
+                config.providerSourceType == ProviderSourceTypes.CUSTOM && explicitlyAdvertised
+            if (config.providerSourceType != ProviderSourceTypes.OPENAI && !isOpenAiCompatibleCustomRelay) {
+                unsupportedEffort(dialectLabel, effort)
+            }
         }
     }
 
