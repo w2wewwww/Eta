@@ -35,7 +35,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object OpenAiChatCompletionsProvider : AgentProviderClient {
-    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    private val JSON_MEDIA_TYPE = "application/json".toMediaType()
     private val COMPACTION_FORBIDDEN_FIELDS = setOf(
         "model", "stream", "messages", "input", "instructions", "system",
         "system_instruction", "tools", "tool_choice", "stream_options",
@@ -60,7 +60,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         }
         val url = ProviderUrls.openAiChatCompletionsUrl(config.baseUrl)
         val headers = Headers.Builder()
-            .add("Content-Type", "application/json; charset=utf-8")
+            .add("Content-Type", "application/json")
             .add("Accept", if (config.streamChatCompletions) "text/event-stream" else "application/json")
             .apply {
                 if (config.apiKey.isNotBlank()) {
@@ -92,7 +92,9 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         }
         val existingToolCallIds = ChatToolCallHistory.referencedIds(request.messages) +
             OpenAiRequestMessages.referencedWireIds(requestJson.optJSONArray("messages"))
-        val requestBody = requestJson.toString().toRequestBody(JSON_MEDIA_TYPE)
+        val requestBody = requestJson.toString()
+            .toByteArray(Charsets.UTF_8)
+            .toRequestBody(JSON_MEDIA_TYPE)
 
         val httpRequest = Request.Builder()
             .url(url)

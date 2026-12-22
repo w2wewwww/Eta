@@ -38,6 +38,35 @@ import org.junit.Test
 
 class OpenAiResponsesProviderTest {
     @Test
+    fun responsesRequestUsesBareJsonContentTypeForGatewayCompatibility() {
+        val request = OpenAiResponsesProvider.buildHttpRequest(
+            ProviderRequest(config("https://example.com/v1"), listOf(AgentMessage.userText("hi"))),
+        )
+
+        assertEquals("application/json", request.header("Content-Type"))
+    }
+
+    @Test
+    fun replayFallbackStripsOpaqueResponsesItemsButKeepsFunctionCalls() {
+        val assistant = AgentMessage.assistant(
+            toolCalls = listOf(AgentModelClient.ToolCall("call_1", "ping", "{}")),
+            replayState = ProviderReplayState.OpenAiResponses(
+                outputItemsJson = listOf(
+                    JSONObject().put("type", "reasoning").put("encrypted_content", "opaque").toString(),
+                    JSONObject().put("type", "function_call").put("call_id", "call_1")
+                        .put("name", "ping").put("arguments", "{}").toString(),
+                ),
+            ),
+        )
+        val request = ProviderRequest(config("https://example.com/v1"), listOf(assistant))
+        val stripped = OpenAiResponsesProvider.stripResponsesReplay(request)
+        val message = stripped.messages.single() as AgentMessage.Assistant
+
+        assertNull(message.replayState)
+        assertEquals("call_1", message.toolCalls.single().id)
+    }
+
+    @Test
     fun hostedSearchDeclarationExcludesSameNamedFunctionAndPreservesOtherTools() {
         val functions = JSONArray().also { AgentWebToolCatalog.appendTo(it) }
         for (enabled in listOf(false, true)) {

@@ -29,7 +29,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal object OpenAiResponsesProvider : AgentProviderClient {
-    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    // Keep the wire media type bare for gateways that reject parameterized JSON.
+    private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+    private const val MAX_ERROR_BODY_CHARS = 16_384
 
     override val id: String = "openai_responses"
 
@@ -44,21 +46,39 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
         onEvent: (ProviderEvent) -> Unit,
     ): ProviderResponse {
         val config = request.effectiveConfig
-        val httpRequest = buildHttpRequest(request)
         runController.throwIfCancelled()
         onEvent(ProviderEvent.RequestStarted)
+        return executeRequest(request, config, runController, onEvent, allowReplayFallback = true)
+    }
+
+    private fun executeRequest(
+        request: ProviderRequest,
+        config: AgentModelClient.ModelConfig,
+        runController: AgentRunController,
+        onEvent: (ProviderEvent) -> Unit,
+        allowReplayFallback: Boolean,
+    ): ProviderResponse {
+        val httpRequest = buildHttpRequest(request)
         return AuthorizedProviderHttp.execute(
             client = AgentHttpClient.modelClient(request.purpose),
             providerId = config.providerId,
             authMode = config.authMode,
             request = httpRequest,
             controller = runController,
-        ) { response ->
+        ) consume@{ response ->
             onEvent(ProviderEvent.ResponseHeaders(response.code))
             if (!response.isSuccessful) {
+                val errorBody = response.peekBody(MAX_ERROR_BODY_CHARS.toLong()).string()
+                if (allowReplayFallback && shouldRetryWithoutResponsesReplay(request, response.code, errorBody)) {
+                    response.close()
+                    return@consume executeRequest(
+                        stripResponsesReplay(request), config, runController, onEvent,
+                        allowReplayFallback = false,
+                    )
+                }
                 throw AgentModelFailure.http(
                     response.code,
-                    response.peekBody(16_384).string(),
+                    errorBody,
                     includeParameterDetails = true,
                 )
             }
@@ -72,6 +92,25 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             ProviderResponse(assistant)
         }
     }
+
+    private fun shouldRetryWithoutResponsesReplay(
+        request: ProviderRequest,
+        status: Int,
+        body: String,
+    ): Boolean {
+        if (status != 400) return false
+        if (request.messages.none { it is AgentMessage.Assistant && it.replayState != null }) return false
+        val normalized = body.lowercase()
+        return normalized.contains("invalid_encrypted_content") ||
+            normalized.contains("encrypted content") ||
+            normalized.contains("invalid content type") ||
+            normalized.contains("content type")
+    }
+
+    internal fun stripResponsesReplay(request: ProviderRequest): ProviderRequest =
+        request.copy(messages = request.messages.map { message ->
+            if (message is AgentMessage.Assistant) message.withoutReplayState() else message
+        })
 
     internal fun buildHttpRequest(request: ProviderRequest): Request {
         val config = request.effectiveConfig
@@ -87,9 +126,10 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             toolResultImages = request.toolResultImages,
         )
             .toString()
+            .toByteArray(Charsets.UTF_8)
             .toRequestBody(JSON_MEDIA_TYPE)
         val headers = Headers.Builder()
-            .add("Content-Type", "application/json; charset=utf-8")
+            .add("Content-Type", "application/json")
             .add("Accept", "text/event-stream")
             .apply {
                 if (config.apiKey.isNotBlank()) add("Authorization", "Bearer ${config.apiKey}")
