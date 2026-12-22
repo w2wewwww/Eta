@@ -41,18 +41,24 @@ internal object ProviderParameterDiagnostics {
 
     private val parameterErrorCodes = setOf(
         "INVALID_ARGUMENT", "FAILED_PRECONDITION", "invalid_request", "invalid_argument",
-        "invalid_request_error", "unsupported_parameter", "model_not_found",
+        "invalid_request_error", "unsupported_parameter", "unsupported_value", "invalid_value",
+        "invalid_type", "model_not_found", "bad_request", "invalid_json",
     )
     private val requestParameterRoots = setOf(
-        "model", "input", "system_instruction", "tools", "generation_config", "response_format",
-        "stream", "store", "previous_interaction_id", "background", "safety_settings", "service_tier",
+        "model", "input", "instructions", "system", "system_instruction", "messages", "tools",
+        "tool_choice", "stream", "stream_options", "store", "reasoning", "include", "prompt_cache_key",
+        "parallel_tool_calls", "max_output_tokens", "max_tokens", "max_completion_tokens", "temperature",
+        "top_p", "service_tier", "background", "conversation", "previous_response_id",
+        "previous_interaction_id", "response_format", "text", "metadata", "truncation", "verbosity",
+        "generation_config", "safety_settings", "thinking", "thinking_budget", "enable_thinking",
     )
     private val publicParameterNames = requestParameterRoots + setOf(
-        "content", "type", "role", "name", "description", "parameters", "properties", "items",
-        "required", "additionalProperties", "oneOf", "anyOf", "allOf", "enum", "const", "format",
-        "minimum", "maximum", "minItems", "maxItems", "minLength", "maxLength", "pattern",
-        "thinking_level", "thinking_summaries", "tool_choice", "max_output_tokens", "temperature", "top_p",
-        "text", "data", "uri", "mime_type", "schema", "arguments", "result", "call_id", "signature",
+        "content", "type", "role", "name", "description", "function", "strict", "parameters",
+        "properties", "items", "required", "additionalProperties", "oneOf", "anyOf", "allOf",
+        "enum", "const", "format", "minimum", "maximum", "minItems", "maxItems", "minLength",
+        "maxLength", "pattern", "thinking_level", "thinking_summaries", "effort", "summary",
+        "encrypted_content", "data", "uri", "mime_type", "schema", "arguments", "result",
+        "call_id", "signature", "web_search", "max_tool_calls", "budget",
     )
     private val parameterPath = Regex("[A-Za-z_][A-Za-z0-9_]*(?:\\[[0-9]{1,6}])?(?:\\.[A-Za-z_][A-Za-z0-9_]*(?:\\[[0-9]{1,6}])?)*")
 }
