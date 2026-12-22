@@ -93,6 +93,9 @@ internal object GeminiGenerateContentProvider : AgentProviderClient {
             }
         } catch (failure: Exception) {
             runController.throwIfCancelled()
+            if (failure is java.io.IOException) {
+                throw AgentHttpClient.networkFailure(httpRequest.url.toString(), failure)
+            }
             throw failure
         } finally {
             binding.close()

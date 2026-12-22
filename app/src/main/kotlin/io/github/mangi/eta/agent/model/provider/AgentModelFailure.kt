@@ -16,7 +16,11 @@ internal class AgentModelFailure(
     cause: Throwable? = null,
 ) : IllegalStateException(message, cause) {
     companion object {
-        private val transientStatus = setOf(408, 429, 500, 502, 503, 504, 524, 529)
+        // Retry common edge/gateway failures within the model retry budget. HTTP 525
+        // is an edge-to-origin TLS failure; client-side TLS fallback cannot fix it.
+        private val transientStatus = setOf(
+            408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 529,
+        )
         private val permanentCodes = setOf(
             "insufficient_quota", "quota_exceeded", "billing_error", "usage_limit_reached",
             "gousagelimiterror", "freeusagelimiterror",

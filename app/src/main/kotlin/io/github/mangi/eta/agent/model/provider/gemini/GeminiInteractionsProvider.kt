@@ -72,6 +72,9 @@ internal object GeminiInteractionsProvider : AgentProviderClient {
             }
         } catch (failure: Throwable) {
             runController.throwIfCancelled()
+            if (failure is java.io.IOException) {
+                throw AgentHttpClient.networkFailure(httpRequest.url.toString(), failure)
+            }
             throw failure
         } finally {
             binding.close()

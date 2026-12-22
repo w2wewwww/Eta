@@ -95,11 +95,25 @@ class AgentModelRetryTest {
     }
 
     @Test
+    fun cloudflare525UsesModelRetryThenReturnsSuccessfulResponse() {
+        val delays = mutableListOf<Long>()
+        var calls = 0
+        val result = complete(AgentModelRetry { _, delay -> delays += delay }, provider { _, _ ->
+            if (calls++ == 0) throw AgentModelFailure.http(525, "SSL handshake failed")
+            response()
+        })
+
+        assertEquals(2, calls)
+        assertEquals(2, result.round)
+        assertEquals(listOf(2_000L), delays)
+    }
+
+    @Test
     fun classifiesTransientFailuresWithoutRetryingPermanentFailures() {
-        for (status in listOf(408, 429, 500, 502, 503, 504, 529)) {
+        for (status in listOf(408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 529)) {
             assertTrue(AgentModelFailure.http(status, "").retryable)
         }
-        for (status in listOf(400, 401, 403, 404)) {
+        for (status in listOf(400, 401, 403, 404, 526)) {
             assertFalse(AgentModelFailure.http(status, "").retryable)
         }
         assertFalse(AgentModelFailure.http(429, """{"error":{"code":"insufficient_quota"}}""").retryable)

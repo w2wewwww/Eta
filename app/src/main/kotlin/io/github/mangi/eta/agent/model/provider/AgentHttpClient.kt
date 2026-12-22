@@ -25,7 +25,13 @@ internal object AgentHttpClient {
         .allEnabledCipherSuites()
         .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
         .build()
-    private val MODEL_CONNECTION_SPECS = listOf(MODEL_TLS_COMPAT, ConnectionSpec.CLEARTEXT)
+    // Keep the stock modern handshake first and use the wider cipher-suite list only
+    // when a gateway rejects Android's default ClientHello.
+    private val MODEL_CONNECTION_SPECS = listOf(
+        ConnectionSpec.MODERN_TLS,
+        MODEL_TLS_COMPAT,
+        ConnectionSpec.CLEARTEXT,
+    )
 
     fun networkFailure(url: String, throwable: IOException): IOException {
         val host = runCatching { URI(url).host }.getOrNull().orEmpty().ifBlank { url }
@@ -41,7 +47,9 @@ internal object AgentHttpClient {
         client.newBuilder()
             .connectionSpecs(MODEL_CONNECTION_SPECS)
             .readTimeout(MODEL_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .retryOnConnectionFailure(false)
+            // OkHttp recovery handles stale pooled connections and alternate routes;
+            // AgentModelRetry still owns incomplete model attempt retries.
+            .retryOnConnectionFailure(true)
             .build()
     }
 

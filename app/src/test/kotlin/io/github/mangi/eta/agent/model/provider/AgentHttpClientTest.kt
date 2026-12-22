@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.model.provider
 
 import java.io.IOException
 import javax.net.ssl.SSLHandshakeException
+import okhttp3.ConnectionSpec
 import okhttp3.TlsVersion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,8 +11,18 @@ import org.junit.Test
 
 class AgentHttpClientTest {
     @Test
+    fun modelClientUsesModernTlsBeforeCompatibilityFallbackAndRecoversConnections() {
+        val client = AgentHttpClient.modelClient
+
+        assertEquals(3, client.connectionSpecs.size)
+        assertEquals(ConnectionSpec.MODERN_TLS, client.connectionSpecs[0])
+        assertEquals(ConnectionSpec.CLEARTEXT, client.connectionSpecs[2])
+        assertTrue(client.retryOnConnectionFailure)
+    }
+
+    @Test
     fun modelTLSCompatibilityProfileKeepsOnlyTls12AndTls13() {
-        val profile = AgentHttpClient.modelClient.connectionSpecs[0]
+        val profile = AgentHttpClient.modelClient.connectionSpecs[1]
 
         assertTrue(profile.isTls)
         assertEquals(
