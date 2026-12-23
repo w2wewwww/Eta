@@ -24,7 +24,7 @@ internal object ProviderParameterDiagnostics {
             if (fields.size >= 3) break
         }
         val separator = AppStrings.get(R.string.provider_param_separator, "；")
-        return (codes.take(1) + fields.take(3).map {
+        return (codes.take(2) + fields.take(3).map {
             AppStrings.get(R.string.provider_param_field, "字段 %1\$s", it)
         }).joinToString(separator).ifEmpty { null }
     }
@@ -46,7 +46,7 @@ internal object ProviderParameterDiagnostics {
     )
     private val requestParameterRoots = setOf(
         "model", "input", "instructions", "system", "system_instruction", "messages", "tools",
-        "tool_choice", "stream", "stream_options", "store", "reasoning", "include", "prompt_cache_key",
+        "tool_choice", "stream", "stream_options", "store", "reasoning", "reasoning_effort", "include", "prompt_cache_key",
         "parallel_tool_calls", "max_output_tokens", "max_tokens", "max_completion_tokens", "temperature",
         "top_p", "service_tier", "background", "conversation", "previous_response_id",
         "previous_interaction_id", "response_format", "text", "metadata", "truncation", "verbosity",

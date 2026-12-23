@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.model.ChatToolCallHistory
 import io.github.mangi.eta.agent.model.provider.AgentHttpClient
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentModelFailure
+import io.github.mangi.eta.agent.model.provider.AgentModelRetryHints
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
 import io.github.mangi.eta.agent.model.provider.AuthorizedProviderHttp
 import io.github.mangi.eta.agent.model.provider.CustomBodyFilter
@@ -90,6 +91,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 remove("tool_choice")
             }
         }
+        OpenAiParameterFallback.apply(requestJson, request.recovery.snapshot(EndpointKind.CHAT_COMPLETIONS))
         val existingToolCallIds = ChatToolCallHistory.referencedIds(request.messages) +
             OpenAiRequestMessages.referencedWireIds(requestJson.optJSONArray("messages"))
         val requestBody = requestJson.toString()
@@ -113,28 +115,41 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         ) { response ->
             onEvent(ProviderEvent.ResponseHeaders(response.code))
             if (!response.isSuccessful) {
-                throw AgentModelFailure.http(
-                    response.code,
-                    response.peekBody(16_384).string(),
-                    includeParameterDetails = true,
+                val errorBody = response.peekBody(16_384).string()
+                val failure = AgentModelFailure.http(
+                    response.code, errorBody, includeParameterDetails = true, headers = response.headers,
                 )
+                if (response.code == 400 && failure.code == "HTTP_400" && !failure.rateLimited &&
+                    config.modelRequestRetries > 0 &&
+                    AgentModelRetryHints.fromHeaders(response.headers).shouldRetry != false
+                ) {
+                    val adjustment = OpenAiParameterFallback.rejectedAdjustment(errorBody, requestJson)
+                    if (adjustment != null && request.recovery.accept(EndpointKind.CHAT_COMPLETIONS, adjustment)) {
+                        throw AgentModelFailure.parameterRecovery(failure)
+                    }
+                }
+                throw failure
             }
-            val assistantMessage = if (requestJson.optBoolean("stream", true)) {
-                OpenAiChatCompletionsStream.read(
-                    stream = response.body.byteStream(),
-                    runController = runController,
-                    existingToolCallIds = existingToolCallIds,
-                    origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
-                    onEvent = onEvent,
-                )
-            } else {
-                OpenAiChatCompletionsStream.readNonStreaming(
-                    body = response.body.string(),
-                    runController = runController,
-                    existingToolCallIds = existingToolCallIds,
-                    origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
-                    onEvent = onEvent,
-                )
+            val assistantMessage = try {
+                if (requestJson.optBoolean("stream", true)) {
+                    OpenAiChatCompletionsStream.read(
+                        stream = response.body.byteStream(),
+                        runController = runController,
+                        existingToolCallIds = existingToolCallIds,
+                        origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
+                        onEvent = onEvent,
+                    )
+                } else {
+                    OpenAiChatCompletionsStream.readNonStreaming(
+                        body = response.body.string(),
+                        runController = runController,
+                        existingToolCallIds = existingToolCallIds,
+                        origin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config),
+                        onEvent = onEvent,
+                    )
+                }
+            } catch (failure: AgentModelFailure) {
+                throw failure.withRetryHints(AgentModelRetryHints.fromHeaders(response.headers))
             }
             onEvent(ProviderEvent.Completed(assistantMessage.rawStopReason.ifBlank { null }))
             ProviderResponse(assistantMessage)
@@ -190,9 +205,11 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             .put("model", config.model)
             .put("stream", config.streamChatCompletions)
             .put("messages", wireMessages)
-            .put("tools", wireTools)
-            .put("tool_choice", "auto")
             .also { request ->
+                if (wireTools.length() > 0) {
+                    request.put("tools", wireTools)
+                    request.put("tool_choice", "auto")
+                }
                 if (compat.supportsStreamUsageOptions && config.streamChatCompletions) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
                 }

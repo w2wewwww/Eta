@@ -317,6 +317,7 @@ internal object OpenAiChatCompletionsStream {
                 rawReason.ifBlank { if (calls.isNotEmpty()) "tool_calls" else "stop" },
             ),
             rawStopReason = rawReason,
+            replayState = replay,
         )
     }
     private fun resolveToolCallIds(calls: Collection<StreamingToolCall>, existingIds: Set<String>) {

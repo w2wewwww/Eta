@@ -4,9 +4,11 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.AgentToolDefinition
 import io.github.mangi.eta.agent.model.ProviderReplayOrigin
+import io.github.mangi.eta.agent.model.ProviderReplayState
 import io.github.mangi.eta.agent.model.provider.AgentHttpClient
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentModelFailure
+import io.github.mangi.eta.agent.model.provider.AgentModelRetryHints
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
 import io.github.mangi.eta.agent.model.provider.AuthorizedProviderHttp
 import io.github.mangi.eta.agent.model.provider.EndpointKind
@@ -16,6 +18,7 @@ import io.github.mangi.eta.agent.model.provider.ProviderEvent
 import io.github.mangi.eta.agent.model.provider.ProviderRequest
 import io.github.mangi.eta.agent.model.provider.ProviderRequestHeaders
 import io.github.mangi.eta.agent.model.provider.ProviderRequestPurpose
+import io.github.mangi.eta.agent.model.provider.ProviderRequestRecovery
 import io.github.mangi.eta.agent.model.provider.ProviderResponse
 import io.github.mangi.eta.agent.model.provider.ProviderUrls
 import io.github.mangi.eta.agent.runtime.AgentRunController
@@ -29,16 +32,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal object OpenAiResponsesProvider : AgentProviderClient {
-    // Keep the wire media type bare for gateways that reject parameterized JSON.
+    // Some compatible gateways reject parameterized JSON media types.
     private val JSON_MEDIA_TYPE = "application/json".toMediaType()
     private const val MAX_ERROR_BODY_CHARS = 16_384
 
     override val id: String = "openai_responses"
-
-    override val capabilities = ProviderCapabilities(
-        endpoint = EndpointKind.RESPONSES,
-        toolResultImages = true,
-    )
+    override val capabilities = ProviderCapabilities(endpoint = EndpointKind.RESPONSES, toolResultImages = true)
 
     override fun complete(
         request: ProviderRequest,
@@ -48,92 +47,97 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
         val config = request.effectiveConfig
         runController.throwIfCancelled()
         onEvent(ProviderEvent.RequestStarted)
-        return executeRequest(request, config, runController, onEvent, allowReplayFallback = true)
-    }
-
-    private fun executeRequest(
-        request: ProviderRequest,
-        config: AgentModelClient.ModelConfig,
-        runController: AgentRunController,
-        onEvent: (ProviderEvent) -> Unit,
-        allowReplayFallback: Boolean,
-    ): ProviderResponse {
-        val httpRequest = buildHttpRequest(request)
+        val wire = requestJson(request)
+        val httpRequest = buildHttpRequest(request, wire)
         return AuthorizedProviderHttp.execute(
             client = AgentHttpClient.modelClient(request.purpose),
             providerId = config.providerId,
             authMode = config.authMode,
             request = httpRequest,
             controller = runController,
-        ) consume@{ response ->
+        ) { response ->
             onEvent(ProviderEvent.ResponseHeaders(response.code))
             if (!response.isSuccessful) {
                 val errorBody = response.peekBody(MAX_ERROR_BODY_CHARS.toLong()).string()
-                if (allowReplayFallback && shouldRetryWithoutResponsesReplay(request, response.code, errorBody)) {
-                    response.close()
-                    return@consume executeRequest(
-                        stripResponsesReplay(request), config, runController, onEvent,
-                        allowReplayFallback = false,
-                    )
-                }
-                throw AgentModelFailure.http(
-                    response.code,
-                    errorBody,
-                    includeParameterDetails = true,
+                val failure = AgentModelFailure.http(
+                    response.code, errorBody, includeParameterDetails = true, headers = response.headers,
                 )
+                if (response.code == 400 && failure.code == "HTTP_400" && !failure.rateLimited &&
+                    config.modelRequestRetries > 0 &&
+                    AgentModelRetryHints.fromHeaders(response.headers).shouldRetry != false
+                ) {
+                    val adjustment = OpenAiParameterFallback.rejectedAdjustment(errorBody, wire)
+                        ?: if (shouldRetryWithoutResponsesReplay(wire, errorBody)) ProviderRequestRecovery.RESPONSES_REPLAY else null
+                    if (adjustment != null && request.recovery.accept(EndpointKind.RESPONSES, adjustment)) {
+                        // The loop retries the changed request, spending the configured budget once.
+                        throw AgentModelFailure.parameterRecovery(failure)
+                    }
+                }
+                throw failure
             }
-            val assistant = readStreamingResponse(
-                stream = response.body.byteStream(),
-                runController = runController,
-                onEvent = onEvent,
-                origin = ProtocolCompat.replayOrigin(EndpointKind.RESPONSES, config),
-            )
+            val assistant = try {
+                readStreamingResponse(
+                    stream = response.body.byteStream(), runController = runController, onEvent = onEvent,
+                    origin = ProtocolCompat.replayOrigin(EndpointKind.RESPONSES, config),
+                )
+            } catch (failure: AgentModelFailure) {
+                throw failure.withRetryHints(AgentModelRetryHints.fromHeaders(response.headers))
+            }
             onEvent(ProviderEvent.Completed(assistant.rawStopReason.ifBlank { null }))
             ProviderResponse(assistant)
         }
     }
 
-    private fun shouldRetryWithoutResponsesReplay(
-        request: ProviderRequest,
-        status: Int,
-        body: String,
-    ): Boolean {
-        if (status != 400) return false
-        if (request.messages.none { it is AgentMessage.Assistant && it.replayState != null }) return false
-        val normalized = body.lowercase()
-        return normalized.contains("invalid_encrypted_content") ||
-            normalized.contains("encrypted content") ||
-            normalized.contains("invalid content type") ||
-            normalized.contains("content type")
+    private fun shouldRetryWithoutResponsesReplay(wire: JSONObject, body: String): Boolean {
+        val input = wire.optJSONArray("input") ?: return false
+        val hasEncryptedReplay = (0 until input.length()).any { index ->
+            val item = input.optJSONObject(index)
+            item != null && item.optString("type") == "reasoning" && item.has("encrypted_content")
+        }
+        if (!hasEncryptedReplay) return false
+        val error = runCatching { JSONObject(body).let { it.optJSONObject("error") ?: it } }.getOrNull() ?: return false
+        val codes = listOf(error.optString("code"), error.optString("type"))
+        if (codes.any { it.equals("invalid_encrypted_content", ignoreCase = true) }) return true
+        val message = error.optString("message")
+        return Regex(
+            "(?:invalid|unsupported|cannot decrypt|unable to decrypt).{0,80}encrypted[ _]content|" +
+                "encrypted[ _]content.{0,80}(?:invalid|unsupported|not supported|cannot decrypt|unable to decrypt)",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(message)
     }
 
     internal fun stripResponsesReplay(request: ProviderRequest): ProviderRequest =
         request.copy(messages = request.messages.map { message ->
-            if (message is AgentMessage.Assistant) message.withoutReplayState() else message
+            if (message is AgentMessage.Assistant && message.replayState is ProviderReplayState.OpenAiResponses) {
+                message.withoutReplayState()
+            } else message
         })
 
-    internal fun buildHttpRequest(request: ProviderRequest): Request {
+    private fun requestJson(request: ProviderRequest): JSONObject {
+        val adjustments = request.recovery.snapshot(EndpointKind.RESPONSES)
+        val projected = if (ProviderRequestRecovery.RESPONSES_REPLAY in adjustments) stripResponsesReplay(request) else request
+        return buildRequestJson(
+            config = projected.effectiveConfig,
+            messages = projected.messages,
+            tools = projected.effectiveTools,
+            purpose = projected.purpose,
+            sessionId = projected.sessionId,
+            toolResultImages = projected.toolResultImages,
+        ).also { OpenAiParameterFallback.apply(it, adjustments) }
+    }
+
+    internal fun buildHttpRequest(request: ProviderRequest): Request = buildHttpRequest(request, requestJson(request))
+
+    private fun buildHttpRequest(request: ProviderRequest, wire: JSONObject): Request {
         val config = request.effectiveConfig
         require(config.openAiEndpointMode == OpenAiEndpointMode.RESPONSES) {
             AppStrings.get(R.string.provider_err_not_responses_api, "当前 Provider 未配置为 Responses API")
         }
-        val body = buildRequestJson(
-            config = config,
-            messages = request.messages,
-            tools = request.effectiveTools,
-            purpose = request.purpose,
-            sessionId = request.sessionId,
-            toolResultImages = request.toolResultImages,
-        )
-            .toString()
-            .toByteArray(Charsets.UTF_8)
-            .toRequestBody(JSON_MEDIA_TYPE)
+        val body = wire.toString().toByteArray(Charsets.UTF_8).toRequestBody(JSON_MEDIA_TYPE)
         val headers = Headers.Builder()
             .add("Content-Type", "application/json")
             .add("Accept", "text/event-stream")
-            .apply {
-                if (config.apiKey.isNotBlank()) add("Authorization", "Bearer ${config.apiKey}")
-            }
+            .apply { if (config.apiKey.isNotBlank()) add("Authorization", "Bearer ${config.apiKey}") }
             .also {
                 ProviderRequestHeaders.mergeInto(
                     it, config.baseUrl, config.customHeaders, request.sessionId, config.authMode, config.model,
@@ -144,10 +148,7 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             }
             .build()
         return Request.Builder()
-            .url(ProviderUrls.openAiResponsesUrl(config.baseUrl))
-            .headers(headers)
-            .post(body)
-            .build()
+            .url(ProviderUrls.openAiResponsesUrl(config.baseUrl)).headers(headers).post(body).build()
     }
 
     internal fun buildRequestJson(
@@ -158,12 +159,8 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
         sessionId: String = "",
         toolResultImages: Map<String, List<AgentModelClient.ModelImage>> = emptyMap(),
     ): JSONObject = ResponsesRequestBuilder.build(
-        config = config,
-        messages = messages,
-        tools = tools,
-        purpose = purpose,
-        sessionId = sessionId,
-        toolResultImages = toolResultImages,
+        config = config, messages = messages, tools = tools, purpose = purpose,
+        sessionId = sessionId, toolResultImages = toolResultImages,
     )
 
     internal fun readStreamingResponse(
@@ -171,10 +168,5 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
         runController: AgentRunController,
         onEvent: (ProviderEvent) -> Unit,
         origin: ProviderReplayOrigin = ProviderReplayOrigin.of(EndpointKind.RESPONSES),
-    ): AgentMessage.Assistant = OpenAiResponsesStream.read(
-        stream = stream,
-        runController = runController,
-        origin = origin,
-        onEvent = onEvent,
-    )
+    ): AgentMessage.Assistant = OpenAiResponsesStream.read(stream, runController, origin, onEvent)
 }

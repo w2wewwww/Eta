@@ -26,6 +26,7 @@ import io.github.mangi.eta.agent.model.provider.AssistantStopReason
 import io.github.mangi.eta.agent.model.provider.ProviderEvent
 import io.github.mangi.eta.agent.model.provider.ProviderRequest
 import io.github.mangi.eta.agent.model.provider.ProviderRequestPurpose
+import io.github.mangi.eta.agent.model.provider.ProviderRequestRecovery
 import io.github.mangi.eta.agent.model.provider.ProviderResponse
 
 /**
@@ -73,6 +74,7 @@ internal class AgentLoop(
 
     private var availableToolNames = emptySet<String>()
     private val accumulatedReasoning = StringBuilder()
+    private val requestRecovery = ProviderRequestRecovery()
     private val thinkingBlockStartMs = mutableMapOf<Pair<Int, Int>, Long>()
     private val toolBatchLock = Any()
     private var pendingToolImageMessage: AgentMessage.User? = null
@@ -194,7 +196,10 @@ internal class AgentLoop(
                     try {
                         resolvedRound = modelRetry.complete(
                             initialRound = round,
-                            request = ProviderRequest(config, requestMessages, roundTools, sessionId, purpose, pendingToolResultImages),
+                            request = ProviderRequest(
+                                config, requestMessages, roundTools, sessionId, purpose, pendingToolResultImages,
+                                recovery = requestRecovery,
+                            ),
                             provider = provider,
                             controller = runController,
                             onEvent = { event ->

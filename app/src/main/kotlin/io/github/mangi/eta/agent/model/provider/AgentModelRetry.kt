@@ -2,10 +2,12 @@ package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
+import java.util.concurrent.ThreadLocalRandom
 
-/** 重试只包围模型请求；完整响应返回前不提交历史或执行本地工具。 */
+/** Only model requests are retried; completed local tools and history are never replayed. */
 internal class AgentModelRetry(
     private val maxRetries: Int = MAX_RETRIES,
+    private val rateLimitJitterMs: () -> Long = { ThreadLocalRandom.current().nextLong(1_001L) },
     private val waitBeforeRetry: (AgentRunController, Long) -> Unit = { controller, delay ->
         controller.awaitRetryDelay(delay)
     },
@@ -23,6 +25,7 @@ internal class AgentModelRetry(
     ): Result {
         var round = initialRound
         var retries = 0
+        val limitedRetries = mutableMapOf<String, Int>()
         while (true) {
             controller.throwIfCancelled()
             onEvent(AgentEvent.RoundStarted(round, request.messages.size))
@@ -48,29 +51,44 @@ internal class AgentModelRetry(
                 )
                 if (!classified.retryable) throw classified
                 val retryLimit = maxRetries.coerceAtLeast(0)
-                if (retries == retryLimit) {
-                    if (retryLimit == 0) throw classified
+                val limitedCount = limitedRetries[classified.code] ?: 0
+                val failureLimitReached = classified.retryLimit?.let { limitedCount >= it } == true
+                if (retries >= retryLimit || failureLimitReached) {
+                    val attempts = if (failureLimitReached) limitedCount else retries
+                    if (attempts == 0) throw classified
                     throw AgentModelFailure(
                         classified.code, false,
-                        "${classified.message} 已重试 $retryLimit 次仍未恢复，已保留此前完成的工具结果。",
+                        "${classified.message} 已重试 $attempts 次仍未恢复，已保留此前完成的工具结果。",
                         classified,
                     )
                 }
                 retries += 1
-                val delayMs = minOf(BASE_DELAY_MS shl (retries - 1), MAX_DELAY_MS)
+                if (classified.retryLimit != null) limitedRetries[classified.code] = limitedCount + 1
+                val delayMs = retryDelay(classified, retries)
                 onEvent(AgentEvent.ModelRetryScheduled(round, retries, retryLimit, delayMs.toInt(), classified.code))
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
-                // 展示保留失败尝试，模型上下文与最终思考摘要只接纳成功尝试。
+                // Failed attempts remain visible, but only successful reasoning enters model history.
                 discardAttemptReasoning()
                 round += 1
             }
         }
     }
 
+    private fun retryDelay(failure: AgentModelFailure, retry: Int): Long {
+        val exponential = minOf(BASE_DELAY_MS shl (retry - 1).coerceIn(0, 4), MAX_DELAY_MS)
+        val hinted = failure.retryAfterMs?.coerceIn(0L, AgentModelRetryHints.MAX_DELAY_MS)
+        val rateBackoff = minOf(RATE_LIMIT_BASE_DELAY_MS shl (retry - 1).coerceIn(0, 2), RATE_LIMIT_MAX_DELAY_MS)
+        val minimum = maxOf(exponential, hinted ?: if (failure.rateLimited) rateBackoff else 0L)
+        val jitter = if (failure.rateLimited) rateLimitJitterMs().coerceIn(0L, 1_000L) else 0L
+        return (minimum + jitter).coerceAtMost(AgentModelRetryHints.MAX_DELAY_MS)
+    }
+
     companion object {
         internal const val MAX_RETRIES = 8
         private const val BASE_DELAY_MS = 2_000L
         private const val MAX_DELAY_MS = 30_000L
+        private const val RATE_LIMIT_BASE_DELAY_MS = 30_000L
+        private const val RATE_LIMIT_MAX_DELAY_MS = 120_000L
     }
 }
