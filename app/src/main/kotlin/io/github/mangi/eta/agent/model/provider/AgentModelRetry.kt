@@ -9,6 +9,7 @@ import java.util.concurrent.ThreadLocalRandom
 internal class AgentModelRetry(
     private val maxRetries: Int = MAX_RETRIES,
     private val parameterProbeRetries: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
+    private val parameterProbeBaseDelaySeconds: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
     private val rateLimitJitterMs: () -> Long = { ThreadLocalRandom.current().nextLong(1_001L) },
     private val waitBeforeRetry: (AgentRunController, Long) -> Unit = { controller, delay ->
         controller.awaitRetryDelay(delay)
@@ -72,7 +73,7 @@ internal class AgentModelRetry(
                 }
                 retries += 1
                 if (failureLimit != null) limitedRetries[limitKey] = limitedCount + 1
-                val delayMs = retryDelay(classified, retries)
+                val delayMs = retryDelay(classified, retries, limitedCount + 1)
                 onEvent(AgentEvent.ModelRetryScheduled(round, retries, effectiveRetryLimit, delayMs.toInt(), classified.code))
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
@@ -83,8 +84,18 @@ internal class AgentModelRetry(
         }
     }
 
-    private fun retryDelay(failure: AgentModelFailure, retry: Int): Long {
-        val exponential = minOf(BASE_DELAY_MS shl (retry - 1).coerceIn(0, 4), MAX_DELAY_MS)
+    private fun retryDelay(failure: AgentModelFailure, retry: Int, parameterProbeAttempt: Int): Long {
+        val delayAttempt = if (failure.parameterProbe) parameterProbeAttempt else retry
+        val baseDelayMs = if (failure.parameterProbe) {
+            parameterProbeBaseDelaySeconds
+                .coerceIn(
+                    Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                    Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                ) * 1_000L
+        } else {
+            BASE_DELAY_MS
+        }
+        val exponential = minOf(baseDelayMs * (1L shl (delayAttempt - 1).coerceIn(0, 4)), MAX_DELAY_MS)
         val hinted = failure.retryAfterMs?.coerceIn(0L, AgentModelRetryHints.MAX_DELAY_MS)
         val rateBackoff = minOf(RATE_LIMIT_BASE_DELAY_MS shl (retry - 1).coerceIn(0, 2), RATE_LIMIT_MAX_DELAY_MS)
         val minimum = maxOf(exponential, hinted ?: if (failure.rateLimited) rateBackoff else 0L)

@@ -130,6 +130,7 @@ internal object AgentRuntimeWire {
     private const val KEY_MODEL_DISPLAY_NAME = "model_display_name"
     private const val KEY_MODEL_REQUEST_RETRIES = "model_request_retries"
     private const val KEY_MODEL_PARAMETER_PROBE_RETRIES = "model_parameter_probe_retries"
+    private const val KEY_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS = "model_parameter_probe_base_delay_seconds"
     private const val KEY_RUN_TIMEOUT_MINUTES = "run_timeout_minutes"
     private const val KEY_CONTEXT_WINDOW = "context_window"
     private const val KEY_MAX_OUTPUT_TOKENS = "max_output_tokens"
@@ -371,6 +372,7 @@ internal object AgentRuntimeWire {
         putString(KEY_MODEL_DISPLAY_NAME, request.config.modelDisplayName)
         putInt(KEY_MODEL_REQUEST_RETRIES, request.config.modelRequestRetries)
         putInt(KEY_MODEL_PARAMETER_PROBE_RETRIES, request.config.modelParameterProbeRetries)
+        putInt(KEY_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS, request.config.modelParameterProbeBaseDelaySeconds)
         putInt(KEY_RUN_TIMEOUT_MINUTES, request.config.runTimeoutMinutes)
         putString("operation", request.operation)
         request.rewriteTargetMessageId?.let { putString("rewrite_target_message_id", it) }
@@ -584,6 +586,13 @@ internal object AgentRuntimeWire {
                 ).coerceIn(
                     Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES,
                     Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES,
+                ),
+                modelParameterProbeBaseDelaySeconds = bundle.getInt(
+                    KEY_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                    Prefs.DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                ).coerceIn(
+                    Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                    Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
                 ),
                 runTimeoutMinutes = bundle.getInt(
                     KEY_RUN_TIMEOUT_MINUTES,

@@ -340,6 +340,7 @@ internal object RuntimeConfigRepository {
             maxOutputTokens = model.effectiveMaxOutputTokens,
             modelRequestRetries = Prefs.modelRequestRetries(),
             modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
+            modelParameterProbeBaseDelaySeconds = Prefs.modelParameterProbeBaseDelaySeconds(),
             runTimeoutMinutes = Prefs.runTimeoutMinutes(),
             supportsImageInput = !model.isKnownTextOnly,
             supportsTemperature = model.supportsTemperature,

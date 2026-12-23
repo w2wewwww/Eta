@@ -36,6 +36,11 @@ internal object Prefs {
     const val MIN_MODEL_PARAMETER_PROBE_RETRIES = 0
     const val MAX_MODEL_PARAMETER_PROBE_RETRIES = 5
 
+    /** 模糊 HTTP 400 首次重试间隔（秒）；后续指数退避且单次不超过 30 秒。 */
+    const val DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS = 2
+    const val MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS = 1
+    const val MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS = 10
+
     /** 单次 Agent run 的总时限；由 Runtime 服务执行，UI 脱离不会停止计时。 */
     const val DEFAULT_RUN_TIMEOUT_MINUTES = 30
     const val MIN_RUN_TIMEOUT_MINUTES = 1
@@ -66,6 +71,7 @@ internal object Prefs {
         const val AGENT_KEEP_SCREEN_ON_ENABLED = "agent_keep_screen_on_enabled"
         const val AGENT_MODEL_REQUEST_RETRIES = "agent_model_request_retries"
         const val AGENT_MODEL_PARAMETER_PROBE_RETRIES = "agent_model_parameter_probe_retries"
+        const val AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS = "agent_model_parameter_probe_base_delay_seconds"
         const val AGENT_RUN_TIMEOUT_MINUTES = "agent_run_timeout_minutes"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
@@ -104,6 +110,7 @@ internal object Prefs {
         val LOCAL_AGENT_INTEGER_KEYS: Set<String> = setOf(
             AGENT_MODEL_REQUEST_RETRIES,
             AGENT_MODEL_PARAMETER_PROBE_RETRIES,
+            AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
             AGENT_RUN_TIMEOUT_MINUTES,
         )
     }
@@ -124,6 +131,11 @@ internal object Prefs {
             DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
             MIN_MODEL_PARAMETER_PROBE_RETRIES,
             MAX_MODEL_PARAMETER_PROBE_RETRIES,
+        ),
+        Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS to IntegerSettingSpec(
+            DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+            MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+            MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
         ),
         Keys.AGENT_RUN_TIMEOUT_MINUTES to IntegerSettingSpec(
             DEFAULT_RUN_TIMEOUT_MINUTES,
@@ -198,6 +210,10 @@ internal object Prefs {
     /** 未指明具体参数的模型 400 错误专属重试次数。 */
     fun modelParameterProbeRetries(preferences: SharedPreferences? = null): Int =
         integerSetting(Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES, preferences)
+
+    /** 模糊 HTTP 400 首次重试基础间隔（秒），后续会指数退避。 */
+    fun modelParameterProbeBaseDelaySeconds(preferences: SharedPreferences? = null): Int =
+        integerSetting(Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS, preferences)
 
     /** Agent Runtime 单次运行总时限（分钟），限制在当前支持范围内。 */
     fun runTimeoutMinutes(preferences: SharedPreferences? = null): Int =

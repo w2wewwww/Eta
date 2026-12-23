@@ -1097,7 +1097,10 @@
   <string name="settings_model_request_retries_dialog_summary">可設定 0 到 10 次。設定為 0 將關閉自動重試。</string>
   <string name="settings_model_parameter_probe_retries">模糊 400 錯誤重試次數</string>
   <string name="settings_model_parameter_probe_retries_summary">未指明具體參數的請求無效錯誤最多重試 %1$d 次，每次等待時間會增加。</string>
-  <string name="settings_model_parameter_probe_retries_dialog_summary">可設定 0 到 5 次。設定為 0 將關閉未指明具體參數的 HTTP 400 錯誤重試。等待時間約為 2、4、8 秒。</string>
+  <string name="settings_model_parameter_probe_retries_dialog_summary">可設定 0 到 5 次。設定為 0 將關閉未指明具體參數的 HTTP 400 錯誤重試。</string>
+  <string name="settings_model_parameter_probe_base_delay">模糊 400 重試基礎間隔（秒）</string>
+  <string name="settings_model_parameter_probe_base_delay_summary">首次等待 %1$d 秒，後續按 2 倍遞增，單次最多等待 30 秒。</string>
+  <string name="settings_model_parameter_probe_base_delay_dialog_summary">可設定 1 到 10 秒。每次重試後等待時間按 2 倍遞增，並封頂 30 秒。</string>
   <string name="settings_run_timeout_minutes">Agent 執行逾時時間</string>
   <string name="settings_run_timeout_minutes_summary">單次執行超過 %1$d 分鐘後自動取消</string>
   <string name="settings_run_timeout_minutes_dialog_summary">可設定 1 到 240 分鐘。超過時限後 Runtime 會取消執行並回報逾時。</string>

@@ -214,14 +214,19 @@ private fun SettingsPageContent(
     var modelParameterProbeRetries by remember(agentPrefs) {
         mutableIntStateOf(Prefs.modelParameterProbeRetries(agentPrefs))
     }
+    var modelParameterProbeBaseDelaySeconds by remember(agentPrefs) {
+        mutableIntStateOf(Prefs.modelParameterProbeBaseDelaySeconds(agentPrefs))
+    }
     var runTimeoutMinutes by remember(agentPrefs) {
         mutableIntStateOf(Prefs.runTimeoutMinutes(agentPrefs))
     }
     var showModelRequestRetriesDialog by remember { mutableStateOf(false) }
     var showModelParameterProbeRetriesDialog by remember { mutableStateOf(false) }
+    var showModelParameterProbeBaseDelayDialog by remember { mutableStateOf(false) }
     var showRunTimeoutDialog by remember { mutableStateOf(false) }
     val modelRequestRetriesInput = rememberTextFieldState()
     val modelParameterProbeRetriesInput = rememberTextFieldState()
+    val modelParameterProbeBaseDelayInput = rememberTextFieldState()
     val runTimeoutInput = rememberTextFieldState()
     val pickerState = remember(providers, selectedProviderId, selectedModelId) {
         AgentModelPickerProjector.project(providers, selectedProviderId, selectedModelId)
@@ -261,6 +266,9 @@ private fun SettingsPageContent(
                 }
                 Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES -> {
                     modelParameterProbeRetries = Prefs.modelParameterProbeRetries(changedPrefs)
+                }
+                Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS -> {
+                    modelParameterProbeBaseDelaySeconds = Prefs.modelParameterProbeBaseDelaySeconds(changedPrefs)
                 }
                 Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES -> {
                     runTimeoutMinutes = Prefs.runTimeoutMinutes(changedPrefs)
@@ -526,6 +534,39 @@ private fun SettingsPageContent(
                     },
                 )
             }
+            val parsedModelParameterProbeBaseDelay = modelParameterProbeBaseDelayInput.text.toString().toIntOrNull()
+            GlassDialog(
+                show = showModelParameterProbeBaseDelayDialog,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = stringResource(R.string.settings_model_parameter_probe_base_delay),
+                summary = stringResource(R.string.settings_model_parameter_probe_base_delay_dialog_summary),
+                onDismissRequest = { showModelParameterProbeBaseDelayDialog = false },
+            ) {
+                TextField(
+                    state = modelParameterProbeBaseDelayInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    inputTransformation = SettingsDigitsOnlyTransformation.maxLengthReject(2),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(12.dp))
+                DialogActions(
+                    confirmText = stringResource(R.string.action_confirm),
+                    confirmEnabled = parsedModelParameterProbeBaseDelay != null &&
+                        parsedModelParameterProbeBaseDelay in Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS..Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                    onCancel = { showModelParameterProbeBaseDelayDialog = false },
+                    onConfirm = {
+                        parsedModelParameterProbeBaseDelay?.let { value ->
+                            commitIntegerSetting(
+                                Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                                value,
+                                Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                                Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+                            ) { modelParameterProbeBaseDelaySeconds = it }
+                        }
+                        showModelParameterProbeBaseDelayDialog = false
+                    },
+                )
+            }
             val parsedRunTimeout = runTimeoutInput.text.toString().toIntOrNull()
             GlassDialog(
                 show = showRunTimeoutDialog,
@@ -612,6 +653,19 @@ private fun SettingsPageContent(
                     onClick = {
                         modelParameterProbeRetriesInput.setTextAndPlaceCursorAtEnd(modelParameterProbeRetries.toString())
                         showModelParameterProbeRetriesDialog = true
+                    },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_model_parameter_probe_base_delay),
+                    summary = stringResource(
+                        R.string.settings_model_parameter_probe_base_delay_summary,
+                        modelParameterProbeBaseDelaySeconds,
+                    ),
+                    enabled = agentPrefs != null,
+                    holdDownState = showModelParameterProbeBaseDelayDialog,
+                    onClick = {
+                        modelParameterProbeBaseDelayInput.setTextAndPlaceCursorAtEnd(modelParameterProbeBaseDelaySeconds.toString())
+                        showModelParameterProbeBaseDelayDialog = true
                     },
                 )
                 ArrowPreference(

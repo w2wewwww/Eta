@@ -75,6 +75,7 @@ internal object AgentModelClient {
                     reasoningEffort = effort,
                     modelRequestRetries = Prefs.modelRequestRetries(),
                     modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
+                    modelParameterProbeBaseDelaySeconds = Prefs.modelParameterProbeBaseDelaySeconds(),
                     runTimeoutMinutes = Prefs.runTimeoutMinutes(),
                     autoCompactionEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
                     subagentTools = Prefs.isEnabled(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
@@ -109,6 +110,7 @@ internal object AgentModelClient {
             reasoningEffort = defaultEffort,
             modelRequestRetries = Prefs.modelRequestRetries(),
             modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
+            modelParameterProbeBaseDelaySeconds = Prefs.modelParameterProbeBaseDelaySeconds(),
             runTimeoutMinutes = Prefs.runTimeoutMinutes(),
         )
     }
@@ -284,6 +286,7 @@ internal object AgentModelClient {
             modelRetry = AgentModelRetry(
                 maxRetries = config.modelRequestRetries,
                 parameterProbeRetries = config.modelParameterProbeRetries,
+                parameterProbeBaseDelaySeconds = config.modelParameterProbeBaseDelaySeconds,
             ),
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
@@ -322,6 +325,12 @@ internal object AgentModelClient {
         }
         require(modelParameterProbeRetries in Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES..Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES) {
             "模糊 400 错误重试次数必须在 ${Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES}-${Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES} 之间"
+        }
+        require(
+            modelParameterProbeBaseDelaySeconds in
+                Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS..Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS
+        ) {
+            "模糊 400 错误重试间隔必须在 ${Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS}-${Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS} 秒之间"
         }
         require(runTimeoutMinutes in Prefs.MIN_RUN_TIMEOUT_MINUTES..Prefs.MAX_RUN_TIMEOUT_MINUTES) {
             "Agent 运行超时必须在 ${Prefs.MIN_RUN_TIMEOUT_MINUTES}-${Prefs.MAX_RUN_TIMEOUT_MINUTES} 分钟之间"
@@ -404,6 +413,7 @@ internal object AgentModelClient {
         val modelDisplayName: String = "",
         val modelRequestRetries: Int = Prefs.DEFAULT_MODEL_REQUEST_RETRIES,
         val modelParameterProbeRetries: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
+        val modelParameterProbeBaseDelaySeconds: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
         val runTimeoutMinutes: Int = Prefs.DEFAULT_RUN_TIMEOUT_MINUTES,
         val contextWindow: Int? = null,
         val maxOutputTokens: Int? = null,

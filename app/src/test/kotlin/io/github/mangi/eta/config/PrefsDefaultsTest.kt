@@ -53,6 +53,7 @@ class PrefsDefaultsTest {
             setOf(
                 Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES,
                 Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES,
+                Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
                 Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES,
             ),
             Prefs.Keys.LOCAL_AGENT_INTEGER_KEYS,
@@ -63,11 +64,27 @@ class PrefsDefaultsTest {
     fun agentIntegerSettingsUseDistinctDefaultsAndClampToSupportedRanges() {
         assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, Prefs.modelRequestRetries(null))
         assertEquals(Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES, Prefs.modelParameterProbeRetries(null))
+        assertEquals(
+            Prefs.DEFAULT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+            Prefs.modelParameterProbeBaseDelaySeconds(null),
+        )
         assertEquals(Prefs.DEFAULT_RUN_TIMEOUT_MINUTES, Prefs.runTimeoutMinutes(null))
         assertEquals(10, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, 99)))
         assertEquals(0, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES, -1)))
         assertEquals(5, Prefs.modelParameterProbeRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES, 99)))
         assertEquals(0, Prefs.modelParameterProbeRetries(integerPreferences(Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES, -1)))
+        assertEquals(
+            Prefs.MAX_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+            Prefs.modelParameterProbeBaseDelaySeconds(
+                integerPreferences(Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS, 99),
+            ),
+        )
+        assertEquals(
+            Prefs.MIN_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS,
+            Prefs.modelParameterProbeBaseDelaySeconds(
+                integerPreferences(Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_BASE_DELAY_SECONDS, 0),
+            ),
+        )
         assertEquals(240, Prefs.runTimeoutMinutes(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 999)))
         assertEquals(1, Prefs.runTimeoutMinutes(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 0)))
         assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, Prefs.modelRequestRetries(integerPreferences(Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES, 240)))

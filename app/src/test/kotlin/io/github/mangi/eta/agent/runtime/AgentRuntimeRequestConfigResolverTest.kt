@@ -62,7 +62,9 @@ class AgentRuntimeRequestConfigResolverTest {
 
     @Test
     fun etaVoiceRequestUsesRuntimeConfigAndUpdatesArchiveMetadata() {
-        val runtimeConfig = modelConfig("runtime-key", ReasoningEffort.HIGH)
+        val runtimeConfig = modelConfig("runtime-key", ReasoningEffort.HIGH).copy(
+            modelParameterProbeBaseDelaySeconds = 5,
+        )
         val request = request(
             source = AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE,
             config = modelConfig("entry-key", ReasoningEffort.OFF),
@@ -73,6 +75,7 @@ class AgentRuntimeRequestConfigResolverTest {
 
         assertTrue(AgentRuntimeRequestConfigResolver.requiresRuntimeConfig(request))
         assertEquals("runtime-key", resolved.config.apiKey)
+        assertEquals(5, resolved.config.modelParameterProbeBaseDelaySeconds)
         requireNotNull(payload)
         assertTrue(requireNotNull(payload.thinkingEnabled))
         assertEquals(ReasoningEffort.HIGH, payload.reasoningEffort)

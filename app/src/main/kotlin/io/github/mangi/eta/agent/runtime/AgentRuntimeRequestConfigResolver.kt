@@ -45,6 +45,7 @@ internal object AgentRuntimeRequestConfigResolver {
             reasoningEffort = effort,
             modelRequestRetries = runtimeConfig.modelRequestRetries,
             modelParameterProbeRetries = runtimeConfig.modelParameterProbeRetries,
+            modelParameterProbeBaseDelaySeconds = runtimeConfig.modelParameterProbeBaseDelaySeconds,
             runTimeoutMinutes = runtimeConfig.runTimeoutMinutes,
             autoCompactionEnabled = runtimeConfig.autoCompactionEnabled && entry.autoCompactionEnabled,
         )

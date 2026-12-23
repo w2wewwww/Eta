@@ -20,6 +20,7 @@ class AgentModelRetryRecoveryTest {
         val retry = AgentModelRetry(
             maxRetries = 10,
             parameterProbeRetries = 3,
+            parameterProbeBaseDelaySeconds = 3,
             rateLimitJitterMs = { 0 },
         ) { _, delay -> delays += delay }
         val result = complete(retry, provider {
@@ -29,16 +30,32 @@ class AgentModelRetryRecoveryTest {
         assertEquals(2, calls)
         assertEquals(2, result.round)
         assertEquals(1, events.filterIsInstance<AgentEvent.ModelRetryScheduled>().size)
-        assertEquals(listOf(2_000L), delays)
+        assertEquals(listOf(3_000L), delays)
         calls = 0
         delays.clear()
         val failure = assertThrows(AgentModelFailure::class.java) {
             complete(retry, provider { calls++; throw ambiguous400() })
         }
         assertEquals(4, calls)
-        assertEquals(listOf(2_000L, 4_000L, 8_000L), delays)
+        assertEquals(listOf(3_000L, 6_000L, 12_000L), delays)
         assertFalse(failure.retryable)
         assertTrue(failure.message.orEmpty().contains("已重试 3 次"))
+    }
+
+    @Test
+    fun configurableProbeBackoffIsCappedAtThirtySeconds() {
+        var calls = 0
+        val delays = mutableListOf<Long>()
+        val retry = AgentModelRetry(
+            maxRetries = 10,
+            parameterProbeRetries = 5,
+            parameterProbeBaseDelaySeconds = 10,
+        ) { _, delay -> delays += delay }
+        assertThrows(AgentModelFailure::class.java) {
+            complete(retry, provider { calls++; throw ambiguous400() })
+        }
+        assertEquals(6, calls)
+        assertEquals(listOf(10_000L, 20_000L, 30_000L, 30_000L, 30_000L), delays)
     }
 
     @Test
