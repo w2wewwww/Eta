@@ -105,6 +105,22 @@ class AgentModelFailureRecoveryTest {
     }
 
     @Test
+    fun parameterRepairCannotOverrideHardQuotaHiddenInMetadataOrMessages() {
+        for (body in listOf(
+            """{"error":{"type":"invalid_request_error","param":"stream_options","metadata":{"error_type":"FreeUsageLimitError"}}}""",
+            """{"error":{"type":"invalid_request_error","param":"stream_options","message":"out of budget"}}""",
+            """{"error":{"type":"invalid_request_error","param":"stream_options","message":"available balance is too low"}}""",
+        )) {
+            val failure = AgentModelFailure.http(400, body)
+            assertFalse(failure.allowsParameterRecovery)
+            assertFalse(AgentModelFailure.parameterRecovery(failure).retryable)
+        }
+        val optional = AgentModelFailure.http(400, """{"error":{"type":"invalid_request_error","param":"stream_options"}}""")
+        assertTrue(optional.allowsParameterRecovery)
+        assertTrue(AgentModelFailure.parameterRecovery(optional).retryable)
+    }
+
+    @Test
     fun ambiguousSseParameterErrorsUseTheSameOneProbeLimit() {
         val failure = AgentModelFailure.stream(JSONObject().put("type", "invalid_request_error"), "invalid request")
         assertTrue(failure.retryable)

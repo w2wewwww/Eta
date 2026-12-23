@@ -19,6 +19,8 @@ internal class AgentModelFailure(
     /** A separate cap for ambiguous parameter errors, within the configured total budget. */
     val retryLimit: Int? = null,
     val rateLimited: Boolean = false,
+    /** Optional wire repair must never override an authentication, quota, or overflow verdict. */
+    val allowsParameterRecovery: Boolean = false,
 ) : IllegalStateException(message, cause) {
     fun withRetryHints(hints: AgentModelRetryHints.Hints): AgentModelFailure {
         if (hints.retryAfterMs == null && hints.shouldRetry == null) return this
@@ -30,6 +32,7 @@ internal class AgentModelFailure(
             retryAfterMs = hints.retryAfterMs ?: retryAfterMs,
             retryLimit = retryLimit,
             rateLimited = rateLimited,
+            allowsParameterRecovery = allowsParameterRecovery && hints.shouldRetry != false,
         )
     }
 
@@ -159,6 +162,7 @@ internal class AgentModelFailure(
                 retryAfterMs = headerHints?.retryAfterMs ?: errorHints.retryAfterMs,
                 retryLimit = if (parameterProbe) 1 else null,
                 rateLimited = rateLimited,
+                allowsParameterRecovery = status == 400 && !permanent && !rateLimited && headerHints?.shouldRetry != false,
             )
         }
 
@@ -181,7 +185,7 @@ internal class AgentModelFailure(
         /** An explained wire change uses the same outer budget, not a recursive provider retry. */
         fun parameterRecovery(cause: AgentModelFailure): AgentModelFailure = AgentModelFailure(
             code = "MODEL_PARAMETER_RECOVERY",
-            retryable = true,
+            retryable = cause.allowsParameterRecovery,
             message = cause.message.orEmpty(),
             cause = cause,
             retryAfterMs = cause.retryAfterMs,

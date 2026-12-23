@@ -62,10 +62,7 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
                 val failure = AgentModelFailure.http(
                     response.code, errorBody, includeParameterDetails = true, headers = response.headers,
                 )
-                if (response.code == 400 && failure.code == "HTTP_400" && !failure.rateLimited &&
-                    config.modelRequestRetries > 0 &&
-                    AgentModelRetryHints.fromHeaders(response.headers).shouldRetry != false
-                ) {
+                if (failure.allowsParameterRecovery && config.modelRequestRetries > 0) {
                     val adjustment = OpenAiParameterFallback.rejectedAdjustment(errorBody, wire)
                         ?: if (shouldRetryWithoutResponsesReplay(wire, errorBody)) ProviderRequestRecovery.RESPONSES_REPLAY else null
                     if (adjustment != null && request.recovery.accept(EndpointKind.RESPONSES, adjustment)) {

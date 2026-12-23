@@ -119,10 +119,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 val failure = AgentModelFailure.http(
                     response.code, errorBody, includeParameterDetails = true, headers = response.headers,
                 )
-                if (response.code == 400 && failure.code == "HTTP_400" && !failure.rateLimited &&
-                    config.modelRequestRetries > 0 &&
-                    AgentModelRetryHints.fromHeaders(response.headers).shouldRetry != false
-                ) {
+                if (failure.allowsParameterRecovery && config.modelRequestRetries > 0) {
                     val adjustment = OpenAiParameterFallback.rejectedAdjustment(errorBody, requestJson)
                     if (adjustment != null && request.recovery.accept(EndpointKind.CHAT_COMPLETIONS, adjustment)) {
                         throw AgentModelFailure.parameterRecovery(failure)
