@@ -2,11 +2,13 @@ package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
+import io.github.mangi.eta.config.Prefs
 import java.util.concurrent.ThreadLocalRandom
 
 /** Only model requests are retried; completed local tools and history are never replayed. */
 internal class AgentModelRetry(
     private val maxRetries: Int = MAX_RETRIES,
+    private val parameterProbeRetries: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
     private val rateLimitJitterMs: () -> Long = { ThreadLocalRandom.current().nextLong(1_001L) },
     private val waitBeforeRetry: (AgentRunController, Long) -> Unit = { controller, delay ->
         controller.awaitRetryDelay(delay)
@@ -51,8 +53,14 @@ internal class AgentModelRetry(
                 )
                 if (!classified.retryable) throw classified
                 val retryLimit = maxRetries.coerceAtLeast(0)
-                val limitedCount = limitedRetries[classified.code] ?: 0
-                val failureLimitReached = classified.retryLimit?.let { limitedCount >= it } == true
+                val limitKey = if (classified.parameterProbe) PARAMETER_PROBE_LIMIT_KEY else classified.code
+                val limitedCount = limitedRetries[limitKey] ?: 0
+                val failureLimit = when {
+                    classified.parameterProbe -> parameterProbeRetries.coerceAtLeast(0)
+                    else -> classified.retryLimit
+                }
+                val effectiveRetryLimit = failureLimit?.let { minOf(retryLimit, it) } ?: retryLimit
+                val failureLimitReached = failureLimit?.let { limitedCount >= it } == true
                 if (retries >= retryLimit || failureLimitReached) {
                     val attempts = if (failureLimitReached) limitedCount else retries
                     if (attempts == 0) throw classified
@@ -63,9 +71,9 @@ internal class AgentModelRetry(
                     )
                 }
                 retries += 1
-                if (classified.retryLimit != null) limitedRetries[classified.code] = limitedCount + 1
+                if (failureLimit != null) limitedRetries[limitKey] = limitedCount + 1
                 val delayMs = retryDelay(classified, retries)
-                onEvent(AgentEvent.ModelRetryScheduled(round, retries, retryLimit, delayMs.toInt(), classified.code))
+                onEvent(AgentEvent.ModelRetryScheduled(round, retries, effectiveRetryLimit, delayMs.toInt(), classified.code))
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
                 // Failed attempts remain visible, but only successful reasoning enters model history.
@@ -90,5 +98,6 @@ internal class AgentModelRetry(
         private const val MAX_DELAY_MS = 30_000L
         private const val RATE_LIMIT_BASE_DELAY_MS = 30_000L
         private const val RATE_LIMIT_MAX_DELAY_MS = 120_000L
+        private const val PARAMETER_PROBE_LIMIT_KEY = "PARAMETER_PROBE"
     }
 }

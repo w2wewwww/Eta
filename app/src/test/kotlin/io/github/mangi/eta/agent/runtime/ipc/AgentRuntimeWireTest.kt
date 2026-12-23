@@ -116,6 +116,7 @@ class AgentRuntimeWireTest {
                 model = "fixture",
                 systemPrompt = "",
                 modelRequestRetries = 10,
+                modelParameterProbeRetries = 3,
                 runTimeoutMinutes = 240,
             ),
         )
@@ -123,9 +124,11 @@ class AgentRuntimeWireTest {
         assertEquals(request, AgentRuntimeWire.runRequestFromBundle(bundle))
 
         bundle.remove("model_request_retries")
+        bundle.remove("model_parameter_probe_retries")
         bundle.remove("run_timeout_minutes")
         val legacy = AgentRuntimeWire.runRequestFromBundle(bundle).config
         assertEquals(Prefs.DEFAULT_MODEL_REQUEST_RETRIES, legacy.modelRequestRetries)
+        assertEquals(Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES, legacy.modelParameterProbeRetries)
         assertEquals(Prefs.DEFAULT_RUN_TIMEOUT_MINUTES, legacy.runTimeoutMinutes)
     }
 

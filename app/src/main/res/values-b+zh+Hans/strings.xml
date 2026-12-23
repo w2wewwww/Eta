@@ -1107,6 +1107,9 @@
   <string name="settings_model_request_retries">模型请求重试次数</string>
   <string name="settings_model_request_retries_summary">模型请求失败后自动重试 %1$d 次（不含首次请求）</string>
   <string name="settings_model_request_retries_dialog_summary">可设置 0 到 10 次。设置为 0 将关闭自动重试。</string>
+  <string name="settings_model_parameter_probe_retries">模糊 400 错误重试次数</string>
+  <string name="settings_model_parameter_probe_retries_summary">未指明具体参数的请求无效错误最多重试 %1$d 次，每次等待时间会增加。</string>
+  <string name="settings_model_parameter_probe_retries_dialog_summary">可设置 0 到 5 次。设置为 0 将关闭未指明具体参数的 HTTP 400 错误重试。等待时间约为 2、4、8 秒。</string>
   <string name="settings_run_timeout_minutes">Agent 运行超时时间</string>
   <string name="settings_run_timeout_minutes_summary">单次运行超过 %1$d 分钟后自动取消</string>
   <string name="settings_run_timeout_minutes_dialog_summary">可设置 1 到 240 分钟。超过时限后 Runtime 会取消运行并报告超时。</string>

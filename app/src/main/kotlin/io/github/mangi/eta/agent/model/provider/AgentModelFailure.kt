@@ -16,8 +16,10 @@ internal class AgentModelFailure(
     message: String,
     cause: Throwable? = null,
     val retryAfterMs: Long? = null,
-    /** A separate cap for ambiguous parameter errors, within the configured total budget. */
+    /** Optional per-failure cap, within the configured total retry budget. */
     val retryLimit: Int? = null,
+    /** True only for a generic invalid-request response with no parameter diagnosis. */
+    val parameterProbe: Boolean = false,
     val rateLimited: Boolean = false,
     /** Optional wire repair must never override an authentication, quota, or overflow verdict. */
     val allowsParameterRecovery: Boolean = false,
@@ -31,6 +33,7 @@ internal class AgentModelFailure(
             cause = this,
             retryAfterMs = hints.retryAfterMs ?: retryAfterMs,
             retryLimit = retryLimit,
+            parameterProbe = parameterProbe,
             rateLimited = rateLimited,
             allowsParameterRecovery = allowsParameterRecovery && hints.shouldRetry != false,
         )
@@ -160,7 +163,7 @@ internal class AgentModelFailure(
                 retryable = retryable,
                 message = message,
                 retryAfterMs = headerHints?.retryAfterMs ?: errorHints.retryAfterMs,
-                retryLimit = if (parameterProbe) 1 else null,
+                parameterProbe = parameterProbe,
                 rateLimited = rateLimited,
                 allowsParameterRecovery = status == 400 && !permanent && !rateLimited && headerHints?.shouldRetry != false,
             )
@@ -177,7 +180,7 @@ internal class AgentModelFailure(
                 retryable = !permanent && (transient || parameterProbe),
                 message = message,
                 retryAfterMs = AgentModelRetryHints.fromError(error).retryAfterMs,
-                retryLimit = if (parameterProbe) 1 else null,
+                parameterProbe = parameterProbe,
                 rateLimited = hasRateLimitSignal(error),
             )
         }

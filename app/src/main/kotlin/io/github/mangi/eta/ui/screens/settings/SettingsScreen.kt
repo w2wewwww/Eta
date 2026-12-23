@@ -211,12 +211,17 @@ private fun SettingsPageContent(
     var modelRequestRetries by remember(agentPrefs) {
         mutableIntStateOf(Prefs.modelRequestRetries(agentPrefs))
     }
+    var modelParameterProbeRetries by remember(agentPrefs) {
+        mutableIntStateOf(Prefs.modelParameterProbeRetries(agentPrefs))
+    }
     var runTimeoutMinutes by remember(agentPrefs) {
         mutableIntStateOf(Prefs.runTimeoutMinutes(agentPrefs))
     }
     var showModelRequestRetriesDialog by remember { mutableStateOf(false) }
+    var showModelParameterProbeRetriesDialog by remember { mutableStateOf(false) }
     var showRunTimeoutDialog by remember { mutableStateOf(false) }
     val modelRequestRetriesInput = rememberTextFieldState()
+    val modelParameterProbeRetriesInput = rememberTextFieldState()
     val runTimeoutInput = rememberTextFieldState()
     val pickerState = remember(providers, selectedProviderId, selectedModelId) {
         AgentModelPickerProjector.project(providers, selectedProviderId, selectedModelId)
@@ -253,6 +258,9 @@ private fun SettingsPageContent(
                 }
                 Prefs.Keys.AGENT_MODEL_REQUEST_RETRIES -> {
                     modelRequestRetries = Prefs.modelRequestRetries(changedPrefs)
+                }
+                Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES -> {
+                    modelParameterProbeRetries = Prefs.modelParameterProbeRetries(changedPrefs)
                 }
                 Prefs.Keys.AGENT_RUN_TIMEOUT_MINUTES -> {
                     runTimeoutMinutes = Prefs.runTimeoutMinutes(changedPrefs)
@@ -485,6 +493,39 @@ private fun SettingsPageContent(
                     },
                 )
             }
+            val parsedModelParameterProbeRetries = modelParameterProbeRetriesInput.text.toString().toIntOrNull()
+            GlassDialog(
+                show = showModelParameterProbeRetriesDialog,
+                backdrop = currentGlassOverlayBackdrop(),
+                title = stringResource(R.string.settings_model_parameter_probe_retries),
+                summary = stringResource(R.string.settings_model_parameter_probe_retries_dialog_summary),
+                onDismissRequest = { showModelParameterProbeRetriesDialog = false },
+            ) {
+                TextField(
+                    state = modelParameterProbeRetriesInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    inputTransformation = SettingsDigitsOnlyTransformation.maxLengthReject(1),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(12.dp))
+                DialogActions(
+                    confirmText = stringResource(R.string.action_confirm),
+                    confirmEnabled = parsedModelParameterProbeRetries != null &&
+                        parsedModelParameterProbeRetries in Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES..Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES,
+                    onCancel = { showModelParameterProbeRetriesDialog = false },
+                    onConfirm = {
+                        parsedModelParameterProbeRetries?.let { value ->
+                            commitIntegerSetting(
+                                Prefs.Keys.AGENT_MODEL_PARAMETER_PROBE_RETRIES,
+                                value,
+                                Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES,
+                                Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES,
+                            ) { modelParameterProbeRetries = it }
+                        }
+                        showModelParameterProbeRetriesDialog = false
+                    },
+                )
+            }
             val parsedRunTimeout = runTimeoutInput.text.toString().toIntOrNull()
             GlassDialog(
                 show = showRunTimeoutDialog,
@@ -558,6 +599,19 @@ private fun SettingsPageContent(
                     onClick = {
                         modelRequestRetriesInput.setTextAndPlaceCursorAtEnd(modelRequestRetries.toString())
                         showModelRequestRetriesDialog = true
+                    },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_model_parameter_probe_retries),
+                    summary = stringResource(
+                        R.string.settings_model_parameter_probe_retries_summary,
+                        modelParameterProbeRetries,
+                    ),
+                    enabled = agentPrefs != null,
+                    holdDownState = showModelParameterProbeRetriesDialog,
+                    onClick = {
+                        modelParameterProbeRetriesInput.setTextAndPlaceCursorAtEnd(modelParameterProbeRetries.toString())
+                        showModelParameterProbeRetriesDialog = true
                     },
                 )
                 ArrowPreference(

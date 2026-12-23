@@ -13,11 +13,15 @@ import org.junit.Test
 
 class AgentModelRetryRecoveryTest {
     @Test
-    fun oneAmbiguous400CanRecoverButRepeated400StopsAfterOneProbe() {
+    fun ambiguous400UsesConfiguredProbeRetriesWithBackoff() {
         var calls = 0
         val delays = mutableListOf<Long>()
         val events = mutableListOf<AgentEvent>()
-        val retry = AgentModelRetry(maxRetries = 10, rateLimitJitterMs = { 0 }) { _, delay -> delays += delay }
+        val retry = AgentModelRetry(
+            maxRetries = 10,
+            parameterProbeRetries = 3,
+            rateLimitJitterMs = { 0 },
+        ) { _, delay -> delays += delay }
         val result = complete(retry, provider {
             if (calls++ == 0) throw ambiguous400()
             response()
@@ -31,20 +35,20 @@ class AgentModelRetryRecoveryTest {
         val failure = assertThrows(AgentModelFailure::class.java) {
             complete(retry, provider { calls++; throw ambiguous400() })
         }
-        assertEquals(2, calls)
-        assertEquals(listOf(2_000L), delays)
+        assertEquals(4, calls)
+        assertEquals(listOf(2_000L, 4_000L, 8_000L), delays)
         assertFalse(failure.retryable)
-        assertTrue(failure.message.orEmpty().contains("已重试 1 次"))
+        assertTrue(failure.message.orEmpty().contains("已重试 3 次"))
     }
 
     @Test
-    fun probesStillRespectDisabledRetriesAndTheTotalConfiguredBudget() {
+    fun probesStillRespectDisabledProbeRetriesAndTheTotalConfiguredBudget() {
         var calls = 0
-        val retry = AgentModelRetry(maxRetries = 0) { _, _ -> error("must not wait") }
+        val retry = AgentModelRetry(maxRetries = 10, parameterProbeRetries = 0) { _, _ -> error("must not wait") }
         assertThrows(AgentModelFailure::class.java) { complete(retry, provider { calls++; throw ambiguous400() }) }
         assertEquals(1, calls)
         calls = 0
-        val oneRetry = AgentModelRetry(maxRetries = 1) { _, _ -> }
+        val oneRetry = AgentModelRetry(maxRetries = 1, parameterProbeRetries = 3) { _, _ -> }
         assertThrows(AgentModelFailure::class.java) {
             complete(oneRetry, provider {
                 if (calls++ == 0) throw AgentModelFailure.http(503, "")
@@ -55,7 +59,7 @@ class AgentModelRetryRecoveryTest {
     }
 
     @Test
-    fun aProbeAfterTransientFailuresHasItsOwnOneAttemptCap() {
+    fun aProbeAfterTransientFailuresUsesTheConfiguredProbeCap() {
         var calls = 0
         val retry = AgentModelRetry(maxRetries = 4) { _, _ -> }
         val result = complete(retry, provider {

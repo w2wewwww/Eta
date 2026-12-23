@@ -4,19 +4,18 @@ import okhttp3.Headers
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentModelFailureRecoveryTest {
     @Test
-    fun ambiguousOpenAi400GetsOnlyOneProbeWithoutEchoingTheBody() {
+    fun ambiguousOpenAi400UsesTheConfigurableProbeRetryCapWithoutEchoingTheBody() {
         val failure = AgentModelFailure.http(
             400, """{"error":{"type":"invalid_request_error","message":"private fixture"}}""",
             includeParameterDetails = true,
         )
         assertTrue(failure.retryable)
-        assertEquals(1, failure.retryLimit)
+        assertTrue(failure.parameterProbe)
         assertFalse(failure.message.orEmpty().contains("private fixture"))
         assertFalse(AgentModelFailure.http(400, "").retryable)
         assertTrue(AgentModelFailure.http(400, """{"error":{"code":"null","param":null,"type":"invalid_request_error"}}""").retryable)
@@ -47,7 +46,7 @@ class AgentModelFailureRecoveryTest {
         )) {
             val http = AgentModelFailure.http(400, JSONObject().put("error", error).toString(), true)
             assertTrue(http.retryable)
-            assertNull(http.retryLimit)
+            assertFalse(http.parameterProbe)
             assertTrue(AgentModelFailure.stream(error, "temporary").retryable)
         }
     }
@@ -121,10 +120,10 @@ class AgentModelFailureRecoveryTest {
     }
 
     @Test
-    fun ambiguousSseParameterErrorsUseTheSameOneProbeLimit() {
+    fun ambiguousSseParameterErrorsAreConfigurableProbes() {
         val failure = AgentModelFailure.stream(JSONObject().put("type", "invalid_request_error"), "invalid request")
         assertTrue(failure.retryable)
-        assertEquals(1, failure.retryLimit)
+        assertTrue(failure.parameterProbe)
         assertFalse(AgentModelFailure.stream(
             JSONObject().put("type", "invalid_request_error").put("param", "model"), "bad model",
         ).retryable)

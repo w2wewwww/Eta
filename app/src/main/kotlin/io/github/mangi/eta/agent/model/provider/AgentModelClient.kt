@@ -74,6 +74,7 @@ internal object AgentModelClient {
                     thinkingEnabled = effort.enablesReasoning,
                     reasoningEffort = effort,
                     modelRequestRetries = Prefs.modelRequestRetries(),
+                    modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
                     runTimeoutMinutes = Prefs.runTimeoutMinutes(),
                     autoCompactionEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED),
                     subagentTools = Prefs.isEnabled(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
@@ -107,6 +108,7 @@ internal object AgentModelClient {
             thinkingEnabled = defaultEffort.enablesReasoning,
             reasoningEffort = defaultEffort,
             modelRequestRetries = Prefs.modelRequestRetries(),
+            modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
             runTimeoutMinutes = Prefs.runTimeoutMinutes(),
         )
     }
@@ -279,7 +281,10 @@ internal object AgentModelClient {
             runController = runController,
             traceFormatter = traceFormatter,
             onEvent = onEvent,
-            modelRetry = AgentModelRetry(maxRetries = config.modelRequestRetries),
+            modelRetry = AgentModelRetry(
+                maxRetries = config.modelRequestRetries,
+                parameterProbeRetries = config.modelParameterProbeRetries,
+            ),
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
             initialSupplementIndex = initialSupplementIndex,
@@ -314,6 +319,9 @@ internal object AgentModelClient {
     private fun ModelConfig.validate() {
         require(modelRequestRetries in Prefs.MIN_MODEL_REQUEST_RETRIES..Prefs.MAX_MODEL_REQUEST_RETRIES) {
             "模型请求重试次数必须在 ${Prefs.MIN_MODEL_REQUEST_RETRIES}-${Prefs.MAX_MODEL_REQUEST_RETRIES} 之间"
+        }
+        require(modelParameterProbeRetries in Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES..Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES) {
+            "模糊 400 错误重试次数必须在 ${Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES}-${Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES} 之间"
         }
         require(runTimeoutMinutes in Prefs.MIN_RUN_TIMEOUT_MINUTES..Prefs.MAX_RUN_TIMEOUT_MINUTES) {
             "Agent 运行超时必须在 ${Prefs.MIN_RUN_TIMEOUT_MINUTES}-${Prefs.MAX_RUN_TIMEOUT_MINUTES} 分钟之间"
@@ -395,6 +403,7 @@ internal object AgentModelClient {
         val model: String,
         val modelDisplayName: String = "",
         val modelRequestRetries: Int = Prefs.DEFAULT_MODEL_REQUEST_RETRIES,
+        val modelParameterProbeRetries: Int = Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
         val runTimeoutMinutes: Int = Prefs.DEFAULT_RUN_TIMEOUT_MINUTES,
         val contextWindow: Int? = null,
         val maxOutputTokens: Int? = null,

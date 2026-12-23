@@ -339,6 +339,7 @@ internal object RuntimeConfigRepository {
             contextWindow = model.effectiveContextWindow,
             maxOutputTokens = model.effectiveMaxOutputTokens,
             modelRequestRetries = Prefs.modelRequestRetries(),
+            modelParameterProbeRetries = Prefs.modelParameterProbeRetries(),
             runTimeoutMinutes = Prefs.runTimeoutMinutes(),
             supportsImageInput = !model.isKnownTextOnly,
             supportsTemperature = model.supportsTemperature,

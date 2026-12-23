@@ -1114,6 +1114,9 @@
   <string name="settings_model_request_retries">Model request retries</string>
   <string name="settings_model_request_retries_summary">Retry failed model requests %1$d times (excluding the initial request)</string>
   <string name="settings_model_request_retries_dialog_summary">Set a value from 0 to 10. Zero disables automatic retries.</string>
+  <string name="settings_model_parameter_probe_retries">Generic 400 retries</string>
+  <string name="settings_model_parameter_probe_retries_summary">Retry an unspecified invalid request up to %1$d times; each retry waits longer.</string>
+  <string name="settings_model_parameter_probe_retries_dialog_summary">Set a value from 0 to 5. Zero disables retries for unspecified HTTP 400 parameter errors. Retries wait about 2, 4, and 8 seconds.</string>
   <string name="settings_run_timeout_minutes">Agent run timeout</string>
   <string name="settings_run_timeout_minutes_summary">Cancel a run after %1$d minutes</string>
   <string name="settings_run_timeout_minutes_dialog_summary">Set a value from 1 to 240 minutes. The Runtime cancels and reports runs that exceed this limit.</string>

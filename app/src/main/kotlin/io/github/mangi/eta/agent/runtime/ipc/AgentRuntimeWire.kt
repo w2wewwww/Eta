@@ -129,6 +129,7 @@ internal object AgentRuntimeWire {
     private const val KEY_MODEL = "model"
     private const val KEY_MODEL_DISPLAY_NAME = "model_display_name"
     private const val KEY_MODEL_REQUEST_RETRIES = "model_request_retries"
+    private const val KEY_MODEL_PARAMETER_PROBE_RETRIES = "model_parameter_probe_retries"
     private const val KEY_RUN_TIMEOUT_MINUTES = "run_timeout_minutes"
     private const val KEY_CONTEXT_WINDOW = "context_window"
     private const val KEY_MAX_OUTPUT_TOKENS = "max_output_tokens"
@@ -369,6 +370,7 @@ internal object AgentRuntimeWire {
         putString(KEY_MODEL, request.config.model)
         putString(KEY_MODEL_DISPLAY_NAME, request.config.modelDisplayName)
         putInt(KEY_MODEL_REQUEST_RETRIES, request.config.modelRequestRetries)
+        putInt(KEY_MODEL_PARAMETER_PROBE_RETRIES, request.config.modelParameterProbeRetries)
         putInt(KEY_RUN_TIMEOUT_MINUTES, request.config.runTimeoutMinutes)
         putString("operation", request.operation)
         request.rewriteTargetMessageId?.let { putString("rewrite_target_message_id", it) }
@@ -576,6 +578,13 @@ internal object AgentRuntimeWire {
                     KEY_MODEL_REQUEST_RETRIES,
                     Prefs.DEFAULT_MODEL_REQUEST_RETRIES,
                 ).coerceIn(Prefs.MIN_MODEL_REQUEST_RETRIES, Prefs.MAX_MODEL_REQUEST_RETRIES),
+                modelParameterProbeRetries = bundle.getInt(
+                    KEY_MODEL_PARAMETER_PROBE_RETRIES,
+                    Prefs.DEFAULT_MODEL_PARAMETER_PROBE_RETRIES,
+                ).coerceIn(
+                    Prefs.MIN_MODEL_PARAMETER_PROBE_RETRIES,
+                    Prefs.MAX_MODEL_PARAMETER_PROBE_RETRIES,
+                ),
                 runTimeoutMinutes = bundle.getInt(
                     KEY_RUN_TIMEOUT_MINUTES,
                     Prefs.DEFAULT_RUN_TIMEOUT_MINUTES,
