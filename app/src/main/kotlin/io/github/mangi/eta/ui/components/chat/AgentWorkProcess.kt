@@ -143,6 +143,8 @@ internal fun AgentWorkProcess(
                         AgentWorkStepNode(
                             step = step,
                             isLast = index == steps.lastIndex,
+                            assistantOverlay = assistantOverlay,
+                            editableThinkingMessageIds = editableThinkingMessageIds,
                             onOpenBrowser = onOpenBrowser,
                             currentBrowserMessageId = currentBrowserMessageId,
                             retainedStreamingStates = retainedStreamingStates,
@@ -259,6 +261,8 @@ private fun workSummaryText(summary: AgentWorkSummary): String {
 private fun AgentWorkStepNode(
     step: AgentWorkStep,
     isLast: Boolean,
+    assistantOverlay: Boolean,
+    editableThinkingMessageIds: Set<String>,
     onOpenBrowser: () -> Unit,
     currentBrowserMessageId: String?,
     retainedStreamingStates: Map<String, StreamingMarkdownState>,
