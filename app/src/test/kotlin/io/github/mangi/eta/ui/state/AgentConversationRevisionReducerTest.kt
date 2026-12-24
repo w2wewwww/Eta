@@ -190,6 +190,7 @@ class AgentConversationRevisionReducerTest {
         assertEquals("可见的修订思考", revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContent)
         assertTrue(revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContextVisible)
         assertEquals("可见的修订思考", (revised.messages[5] as ThinkingMessageUi).content)
+        assertEquals(1, revised.messages.filterIsInstance<ThinkingMessageUi>().size)
     }
 
     @Test

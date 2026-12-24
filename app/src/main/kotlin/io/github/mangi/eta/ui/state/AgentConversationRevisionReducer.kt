@@ -159,9 +159,10 @@ internal object AgentConversationRevisionReducer {
                 it.compactedUserTurns + if (it.role == "user") 1 else 0
             }.coerceAtLeast(1)
         } else null
-        val staleSummaryExists = targetUserTurn != null && updatedJournal.any {
-            it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn
-        }
+        val staleSummaryExists = targetUserTurn != null &&
+            (state.history + updatedJournal).any {
+                it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn
+            }
         val revisedJournal = if (staleSummaryExists) {
             updatedJournal.filterNot { it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn!! }
         } else updatedJournal
@@ -171,26 +172,47 @@ internal object AgentConversationRevisionReducer {
             else -> state.history
         }
 
-        val revisedMessages = state.messages.map { message ->
-            if (message.id != targetMessageId) return@map message
-            when (kind) {
-                MessageEditKind.AssistantReply -> (message as AgentMessageUi).copy(
-                    content = text,
-                    isEdited = true,
-                )
-                MessageEditKind.ThinkingTrace -> (message as ThinkingMessageUi).copy(
-                    content = text,
-                    isEdited = true,
-                )
-                MessageEditKind.UserPrompt -> message
+        val editedThinkingSource = if (kind == MessageEditKind.ThinkingTrace) {
+            sourceAssistantMessageId(target as ThinkingMessageUi)
+        } else null
+        val revisedMessages = state.messages
+            .filterNot { message ->
+                message is ThinkingMessageUi &&
+                    message.id != targetMessageId &&
+                    editedThinkingSource != null &&
+                    sourceAssistantMessageId(message) == editedThinkingSource
             }
-        }
+            .map { message ->
+                if (message.id != targetMessageId) return@map message
+                when (kind) {
+                    MessageEditKind.AssistantReply -> (message as AgentMessageUi).copy(
+                        content = text,
+                        isEdited = true,
+                    )
+                    MessageEditKind.ThinkingTrace -> (message as ThinkingMessageUi).copy(
+                        content = text,
+                        isEdited = true,
+                    )
+                    MessageEditKind.UserPrompt -> message
+                }
+            }
         return state.copy(
             messages = revisedMessages,
             history = revisedHistory,
             journal = revisedJournal,
             messageEdit = null,
         )
+    }
+
+    private fun sourceAssistantMessageId(message: ThinkingMessageUi): String? {
+        message.sourceMessageId.takeIf(String::isNotBlank)?.let { return it }
+        val marker = "-thinking-"
+        val markerIndex = message.id.lastIndexOf(marker)
+        if (markerIndex <= 0) return null
+        val runId = message.id.substring(0, markerIndex)
+        val round = message.id.substring(markerIndex + marker.length).substringBefore('-')
+            .takeIf(String::isNotBlank) ?: return null
+        return "assistant-$runId-$round"
     }
 
     fun visibleMessagesForEdit(
