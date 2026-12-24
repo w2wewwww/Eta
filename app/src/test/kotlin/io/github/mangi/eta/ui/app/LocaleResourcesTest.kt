@@ -154,17 +154,20 @@ class LocaleResourcesTest {
         applyLocale("en-US")
         assertEquals("Queued…", AppStrings.get(R.string.subagent_status_queued, "排队等待执行…"))
         assertEquals("Max parallel subagents", context.getString(R.string.subagent_settings_max_concurrent))
+        assertEquals("Unlimited", context.getString(R.string.subagent_settings_max_steps_unlimited))
         assertEquals("Alibaba Bailian", BuiltinProviders.localizedDisplayName(BuiltinProviders.BAILIAN_ID, "阿里百炼"))
         assertEquals("Custom Bailian", BuiltinProviders.localizedDisplayName(BuiltinProviders.BAILIAN_ID, "Custom Bailian"))
 
         applyLocale("zh-CN")
         assertEquals("排队等待执行…", AppStrings.get(R.string.subagent_status_queued, "Queued…"))
         assertEquals("最大并行数量", context.getString(R.string.subagent_settings_max_concurrent))
+        assertEquals("无上限", context.getString(R.string.subagent_settings_max_steps_unlimited))
         assertEquals("阿里百炼", BuiltinProviders.localizedDisplayName(BuiltinProviders.BAILIAN_ID, "阿里百炼"))
 
         applyLocale("zh-TW")
         assertEquals("排隊等待執行…", AppStrings.get(R.string.subagent_status_queued, "排队等待执行…"))
         assertEquals("最大平行數量", context.getString(R.string.subagent_settings_max_concurrent))
+        assertEquals("無上限", context.getString(R.string.subagent_settings_max_steps_unlimited))
         assertEquals(
             context.getString(R.string.provider_i18n_builtin_bailian),
             BuiltinProviders.localizedDisplayName(BuiltinProviders.BAILIAN_ID, "阿里百炼"),

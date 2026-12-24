@@ -1504,7 +1504,8 @@
   <string name="subagent_settings_max_concurrent_item">同時 %1$d 個</string>
   <string name="subagent_settings_max_steps">單次步數上限</string>
   <string name="subagent_settings_max_steps_item">最多 %1$d 步</string>
-  <string name="subagent_settings_footer_hint">預設跟隨主模型並重用前綴快取；也可指定輕量快速模型，由主模型負責規劃指揮、子智能體平行檢索與編碼執行。派生（Fork）模式始終沿用主對話模型。</string>
+  <string name="subagent_settings_max_steps_unlimited">無上限</string>
+  <string name="subagent_settings_footer_hint">預設跟隨主模型並重用前綴快取；也可指定輕量快速模型，由主模型負責規劃指揮、子智能體平行檢索與編碼執行。派生（Fork）模式始終沿用主對話模型。選擇「無上限」僅取消子智能體的單次步數上限，執行逾時與防空轉保護仍會生效。</string>
   <string name="route_scheduled_tasks">排程任務</string>
   <string name="route_scheduled_task_detail">任務詳情</string>
   <string name="route_scheduled_task_new">新增排程任務</string>

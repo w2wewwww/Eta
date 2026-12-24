@@ -14,6 +14,7 @@ internal data class SubagentSettings(
     val modelId: String? = null,
     val reasoningEffort: String? = null,
     val maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
+    /** 0 表示不设单次步数上限；其他值会限制在支持范围内。 */
     val maxSteps: Int = DEFAULT_MAX_STEPS,
 ) {
     val resolvedReasoningEffort: ReasoningEffort?
@@ -22,8 +23,15 @@ internal data class SubagentSettings(
     val effectiveMaxConcurrent: Int
         get() = maxConcurrent.coerceIn(MIN_MAX_CONCURRENT, MAX_MAX_CONCURRENT)
 
-    val effectiveMaxSteps: Int
-        get() = maxSteps.coerceIn(MIN_MAX_STEPS, MAX_MAX_STEPS)
+    val effectiveMaxSteps: Int?
+        get() = if (maxSteps == UNLIMITED_MAX_STEPS) {
+            null
+        } else {
+            maxSteps.coerceIn(MIN_MAX_STEPS, MAX_MAX_STEPS)
+        }
+
+    val effectiveMaxStepsChoice: Int
+        get() = effectiveMaxSteps ?: UNLIMITED_MAX_STEPS
 
     companion object {
         const val DEFAULT_MAX_CONCURRENT = 4
@@ -32,9 +40,10 @@ internal data class SubagentSettings(
 
         const val DEFAULT_MAX_STEPS = 24
         const val MIN_MAX_STEPS = 8
-        const val MAX_MAX_STEPS = 64
+        const val MAX_MAX_STEPS = 96
+        const val UNLIMITED_MAX_STEPS = 0
 
         val CONCURRENT_CHOICES = listOf(2, 3, 4, 6, 8)
-        val MAX_STEPS_CHOICES = listOf(16, 24, 32, 48)
+        val MAX_STEPS_CHOICES = listOf(16, 24, 32, 48, 64, 96, UNLIMITED_MAX_STEPS)
     }
 }

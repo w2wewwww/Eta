@@ -111,14 +111,26 @@ internal fun SubagentSettingsScreen(
         concurrentOptions.indexOf(subagentSettings.effectiveMaxConcurrent).coerceAtLeast(0)
     }
 
-    val maxStepsOptions = remember(subagentSettings.effectiveMaxSteps) {
-        (SubagentSettings.MAX_STEPS_CHOICES + subagentSettings.effectiveMaxSteps).distinct().sorted()
+    val maxStepsOptions = remember(subagentSettings.effectiveMaxStepsChoice) {
+        val unlimited = SubagentSettings.UNLIMITED_MAX_STEPS
+        val selected = subagentSettings.effectiveMaxStepsChoice
+        val boundedChoices = SubagentSettings.MAX_STEPS_CHOICES.filterNot { it == unlimited }
+        if (selected == unlimited) {
+            boundedChoices + unlimited
+        } else {
+            (boundedChoices + selected).distinct().sorted() + unlimited
+        }
     }
+    val unlimitedStepsLabel = stringResource(R.string.subagent_settings_max_steps_unlimited)
     val maxStepsLabels = maxStepsOptions.map { steps ->
-        stringResource(R.string.subagent_settings_max_steps_item, steps)
+        if (steps == SubagentSettings.UNLIMITED_MAX_STEPS) {
+            unlimitedStepsLabel
+        } else {
+            stringResource(R.string.subagent_settings_max_steps_item, steps)
+        }
     }
-    val selectedMaxStepsIndex = remember(maxStepsOptions, subagentSettings.effectiveMaxSteps) {
-        maxStepsOptions.indexOf(subagentSettings.effectiveMaxSteps).coerceAtLeast(0)
+    val selectedMaxStepsIndex = remember(maxStepsOptions, subagentSettings.effectiveMaxStepsChoice) {
+        maxStepsOptions.indexOf(subagentSettings.effectiveMaxStepsChoice).coerceAtLeast(0)
     }
 
     var showModelSheet by remember { mutableStateOf(false) }

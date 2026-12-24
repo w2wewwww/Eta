@@ -1616,7 +1616,8 @@
   <string name="subagent_settings_max_concurrent_item">%1$d concurrent</string>
   <string name="subagent_settings_max_steps">Step budget per run</string>
   <string name="subagent_settings_max_steps_item">%1$d steps</string>
-  <string name="subagent_settings_footer_hint">Follows the main model by default to reuse prompt cache, or pick a lightweight fast model so the main model orchestrates while subagents search, code, and run tools in parallel. Forked subagents always reuse the main chat model.</string>
+  <string name="subagent_settings_max_steps_unlimited">Unlimited</string>
+  <string name="subagent_settings_footer_hint">Follows the main model by default to reuse prompt cache, or pick a lightweight fast model so the main model orchestrates while subagents search, code, and run tools in parallel. Forked subagents always reuse the main chat model. Unlimited steps only removes the per-subagent step cap; the run timeout and loop safeguards still apply.</string>
   <string name="route_scheduled_tasks">Scheduled tasks</string>
   <string name="route_scheduled_task_detail">Task Details</string>
   <string name="route_scheduled_task_new">New Scheduled Task</string>
