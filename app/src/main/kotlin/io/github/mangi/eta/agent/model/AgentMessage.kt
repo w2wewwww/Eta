@@ -53,6 +53,8 @@ internal sealed interface AgentMessage {
         val rawStopReason: String = "",
         val refusalExplanation: String? = null,
         val summaryMeta: AgentCompactionSummaryMeta? = null,
+        /** 用户编辑后要求作为普通 assistant 上下文注入的思考内容。 */
+        val reasoningContextVisible: Boolean = false,
         /** 单次运行内的协议原生回放状态；落盘、跨协议切换或上下文压缩后自动剥离。 */
         val replayState: ProviderReplayState? = null,
     ) : AgentMessage {

@@ -60,6 +60,7 @@ import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationHistoryLoadState
+import io.github.mangi.eta.ui.model.MessageEditKind
 import io.github.mangi.eta.ui.model.MessageEditUiState
 import io.github.mangi.eta.ui.model.PendingFileReferenceUi
 import io.github.mangi.eta.ui.model.PendingImageUi
@@ -67,6 +68,7 @@ import io.github.mangi.eta.ui.model.ProjectSummaryUi
 import io.github.mangi.eta.ui.model.QueuedMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
+import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
 import java.io.InputStream
 import java.io.OutputStream
@@ -1876,6 +1878,53 @@ internal class AgentAppState(
         }
     }
 
+    private fun applyHistoricalMessageEdit(edit: MessageEditUiState, text: String) {
+        val conversationId = selectedConversationId ?: return
+        val historyId = edit.historyMessageId.takeIf(String::isNotBlank)
+            ?: homeState.messages.firstOrNull { it.id == edit.targetMessageId }
+                ?.let(::historyAssistantIdForUiMessage)
+            ?: return
+        fun messageBelongsToTarget(id: String): Boolean =
+            id == historyId || id.startsWith("$historyId-")
+        val transcriptText = when (edit.kind) {
+            MessageEditKind.AssistantReply -> homeState.messages.filterIsInstance<AgentMessageUi>()
+                .filter { messageBelongsToTarget(it.id) }
+                .takeIf { group -> group.any { it.id == edit.targetMessageId } }
+                ?.joinToString("") { if (it.id == edit.targetMessageId) text else it.content }
+                ?: text
+            MessageEditKind.ThinkingTrace -> homeState.messages.filterIsInstance<ThinkingMessageUi>()
+                .filter { historyAssistantIdForUiMessage(it) == historyId }
+                .takeIf { group -> group.any { it.id == edit.targetMessageId } }
+                ?.joinToString("") { if (it.id == edit.targetMessageId) text else it.content }
+                ?: text
+            MessageEditKind.UserPrompt -> text
+        }
+        val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
+            state = homeState,
+            targetMessageId = edit.targetMessageId,
+            historyMessageId = historyId,
+            kind = edit.kind,
+            text = text,
+            transcriptText = transcriptText,
+        )
+        if (revised == null) {
+            Toast.makeText(appContext, R.string.conversation_edit_unavailable, Toast.LENGTH_SHORT).show()
+            cancelMessageEdit()
+            return
+        }
+        updateConversation(
+            conversationId,
+            revised.copy(
+                input = edit.previousInput,
+                pendingImages = edit.previousImages,
+                pendingFileReferences = edit.previousFileReferences,
+                messageEdit = null,
+            ),
+        )
+        refreshConversationSummaries()
+        persistConversations()
+    }
+
     private fun submitOrQueueCurrentMessage(
         submittedText: String?,
         immediateInterrupt: Boolean,
@@ -1885,10 +1934,20 @@ internal class AgentAppState(
         val prompt = (submittedText ?: homeState.input).trim()
         val pendingImages = homeState.pendingImages
         val pendingFileReferences = homeState.pendingFileReferences
-        if (prompt.isBlank() && pendingImages.isEmpty() && pendingFileReferences.isEmpty()) {
+        val activeEdit = homeState.messageEdit
+        if (
+            prompt.isBlank() &&
+            pendingImages.isEmpty() &&
+            pendingFileReferences.isEmpty() &&
+            (activeEdit == null || activeEdit.kind == MessageEditKind.UserPrompt)
+        ) {
             return
         }
         if (!homeState.isStreaming) {
+            activeEdit?.takeIf { it.kind != MessageEditKind.UserPrompt }?.let { edit ->
+                applyHistoricalMessageEdit(edit, prompt)
+                return
+            }
             homeState.messageEdit?.takeIf { it.preserveFollowingMessages }?.let { edit ->
                 val updated = RoleplayConversationReducer.edit(homeState, edit.targetMessageId, prompt) ?: return
                 updateCurrentConversation(updated.copy(
@@ -2174,8 +2233,110 @@ internal class AgentAppState(
         )
     }
 
+    private fun historyAssistantIdForUiMessage(message: AgentChatMessageUi): String? {
+        val candidates = (homeState.history + homeState.journal)
+            .asSequence()
+            .filter { it.role == "assistant" && it.messageId.isNotBlank() }
+            .distinctBy { it.messageId }
+            .toList()
+        if (candidates.isEmpty()) return null
+        val explicit = when (message) {
+            is AgentMessageUi -> message.id
+            is ThinkingMessageUi -> message.sourceMessageId
+            else -> ""
+        }
+        candidates.firstOrNull { it.messageId == explicit }?.let { return it.messageId }
+        candidates.filter { stored ->
+            explicit.isNotBlank() && (
+                explicit.startsWith("${stored.messageId}-") ||
+                    stored.messageId.startsWith("$explicit-")
+                )
+        }.maxByOrNull { it.messageId.length }?.let { return it.messageId }
+        val visibleContent = when (message) {
+            is AgentMessageUi -> message.content
+            is ThinkingMessageUi -> message.content
+            else -> ""
+        }
+        val matchingContent = candidates.filter { entry ->
+            when (message) {
+                is AgentMessageUi -> entry.content == visibleContent
+                is ThinkingMessageUi -> entry.reasoningContent == visibleContent
+                else -> false
+            }
+        }
+        matchingContent.singleOrNull()?.messageId?.let { return it }
+        if (message is ThinkingMessageUi) {
+            val marker = "-thinking-"
+            val markerIndex = message.id.indexOf(marker)
+            if (markerIndex >= 0) {
+                val runId = message.id.substring(0, markerIndex)
+                val round = message.id.substring(markerIndex + marker.length)
+                    .substringBefore('-')
+                val expected = "assistant-$runId-$round"
+                candidates.firstOrNull { it.messageId == expected }?.let { return it.messageId }
+            }
+        }
+        val raw = message.id.removePrefix("assistant-")
+        val last = raw.lastIndexOf('-')
+        val round = if (last > 0) raw.substring(0, last) else raw
+        candidates.firstOrNull { it.messageId == "assistant-$round" }?.let { return it.messageId }
+        return null
+    }
+
     fun beginMessageEdit(messageId: String) {
-        if (homeState.isStreaming || homeState.messageEdit != null || isBranchingCurrentConversation) return
+        val conversationId = selectedConversationId
+        if (
+            homeState.isStreaming || homeState.isCompacting || homeState.messageEdit != null ||
+            isBranchingCurrentConversation || runtimeRecoveryInProgress.get() ||
+            (conversationId != null && runStore.activeRunId(conversationId) != null)
+        ) return
+        if (homeState.roleplay == null) {
+            when (val target = homeState.messages.firstOrNull { it.id == messageId }) {
+                is AgentMessageUi -> {
+                    val historyId = historyAssistantIdForUiMessage(target) ?: return
+                    updateCurrentConversation(
+                        homeState.copy(
+                            input = target.content,
+                            pendingImages = emptyList(),
+                            pendingFileReferences = emptyList(),
+                            messageEdit = MessageEditUiState(
+                                targetMessageId = target.id,
+                                previousInput = homeState.input,
+                                previousImages = homeState.pendingImages,
+                                previousFileReferences = homeState.pendingFileReferences,
+                                hasLaterTurns = false,
+                                preserveFollowingMessages = true,
+                                kind = MessageEditKind.AssistantReply,
+                                historyMessageId = historyId,
+                            ),
+                        )
+                    )
+                    return
+                }
+                is ThinkingMessageUi -> {
+                    val historyId = historyAssistantIdForUiMessage(target) ?: return
+                    updateCurrentConversation(
+                        homeState.copy(
+                            input = target.content,
+                            pendingImages = emptyList(),
+                            pendingFileReferences = emptyList(),
+                            messageEdit = MessageEditUiState(
+                                targetMessageId = target.id,
+                                previousInput = homeState.input,
+                                previousImages = homeState.pendingImages,
+                                previousFileReferences = homeState.pendingFileReferences,
+                                hasLaterTurns = false,
+                                preserveFollowingMessages = true,
+                                kind = MessageEditKind.ThinkingTrace,
+                                historyMessageId = historyId,
+                            ),
+                        )
+                    )
+                    return
+                }
+                else -> Unit
+            }
+        }
         if (homeState.roleplay != null) {
             if (messageId !in homeState.roleplayMessages.links) return
             val content = when (val message = homeState.messages.firstOrNull { it.id == messageId }) {

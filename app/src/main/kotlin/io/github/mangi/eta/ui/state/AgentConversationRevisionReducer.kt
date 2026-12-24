@@ -3,6 +3,9 @@ package io.github.mangi.eta.ui.state
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentChatUiState
+import io.github.mangi.eta.ui.model.AgentMessageUi
+import io.github.mangi.eta.ui.model.MessageEditKind
+import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
 
 /** 以用户轮次为边界同步裁剪展示消息与模型上下文。 */
@@ -98,6 +101,94 @@ internal object AgentConversationRevisionReducer {
             messages = state.messages.take(boundary.userMessageIndex),
             history = boundary.historyPrefix,
             journal = boundary.journalPrefix,
+            messageEdit = null,
+        )
+    }
+
+    /**
+     * 修改 assistant 展示正文或思考轨迹，并同步活跃 history、完整 journal 和 UI 消息。
+     * 如果被编辑的原文已被活跃上下文摘要折叠，则丢弃覆盖该轮的陈旧摘要，并从 journal
+     * 恢复完整上下文，让后续请求确实读到修改后的原文；运行时可再按模型上下文预算压缩。
+     */
+    fun editHistoricalAssistant(
+        state: AgentChatUiState,
+        targetMessageId: String,
+        historyMessageId: String,
+        kind: MessageEditKind,
+        text: String,
+        transcriptText: String = text,
+    ): AgentChatUiState? {
+        if (kind == MessageEditKind.UserPrompt || historyMessageId.isBlank()) return null
+        val target = state.messages.firstOrNull { it.id == targetMessageId } ?: return null
+        if ((kind == MessageEditKind.AssistantReply && target !is AgentMessageUi) ||
+            (kind == MessageEditKind.ThinkingTrace && target !is ThinkingMessageUi)
+        ) return null
+
+        fun revise(entry: AgentModelClient.ConversationMessage) = when (kind) {
+            MessageEditKind.AssistantReply -> entry.copy(content = transcriptText)
+            MessageEditKind.ThinkingTrace -> entry.copy(
+                reasoningContent = transcriptText,
+                reasoningContextVisible = transcriptText.isNotBlank(),
+            )
+            MessageEditKind.UserPrompt -> entry
+        }
+
+        fun updateTranscript(
+            source: List<AgentModelClient.ConversationMessage>,
+        ): Pair<List<AgentModelClient.ConversationMessage>, Boolean> {
+            var changed = false
+            val updated = source.map { entry ->
+                if (entry.role == "assistant" && entry.messageId == historyMessageId) {
+                    changed = true
+                    revise(entry)
+                } else entry
+            }
+            return updated to changed
+        }
+
+        val sourceJournal = state.journal.ifEmpty { state.history }
+        val (updatedHistory, historyChanged) = updateTranscript(state.history)
+        val (updatedJournal, journalChanged) = updateTranscript(sourceJournal)
+        if (!historyChanged && !journalChanged) return null
+
+        val journalTargetIndex = sourceJournal.indexOfFirst {
+            it.role == "assistant" && it.messageId == historyMessageId
+        }
+        val targetUserTurn = if (journalTargetIndex >= 0) {
+            sourceJournal.take(journalTargetIndex).sumOf {
+                it.compactedUserTurns + if (it.role == "user") 1 else 0
+            }.coerceAtLeast(1)
+        } else null
+        val staleSummaryExists = targetUserTurn != null && updatedJournal.any {
+            it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn
+        }
+        val revisedJournal = if (staleSummaryExists) {
+            updatedJournal.filterNot { it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn!! }
+        } else updatedJournal
+        val revisedHistory = when {
+            staleSummaryExists -> revisedJournal
+            historyChanged -> updatedHistory
+            else -> state.history
+        }
+
+        val revisedMessages = state.messages.map { message ->
+            if (message.id != targetMessageId) return@map message
+            when (kind) {
+                MessageEditKind.AssistantReply -> (message as AgentMessageUi).copy(
+                    content = text,
+                    isEdited = true,
+                )
+                MessageEditKind.ThinkingTrace -> (message as ThinkingMessageUi).copy(
+                    content = text,
+                    isEdited = true,
+                )
+                MessageEditKind.UserPrompt -> message
+            }
+        }
+        return state.copy(
+            messages = revisedMessages,
+            history = revisedHistory,
+            journal = revisedJournal,
             messageEdit = null,
         )
     }

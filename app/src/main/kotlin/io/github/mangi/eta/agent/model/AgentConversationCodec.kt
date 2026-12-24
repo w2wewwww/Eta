@@ -94,6 +94,7 @@ internal object AgentConversationCodec {
                     blocks = blocks,
                     messageId = message.messageId,
                     summaryMeta = summaryMeta,
+                    reasoningContextVisible = message.reasoningContextVisible,
                 )
             }
             "tool" -> AgentMessage.ToolResult(
@@ -159,6 +160,7 @@ internal object AgentConversationCodec {
                     compactedUserTurns = summary?.compactedUserTurns ?: 0,
                     summaryThroughUserTurn = summary?.summaryThroughUserTurn ?: 0,
                     compactionArchiveId = summary?.archiveId.orEmpty(),
+                    reasoningContextVisible = message.reasoningContextVisible,
                     messageId = message.messageId,
                 )
             }
@@ -200,6 +202,9 @@ internal object AgentConversationCodec {
                 }
                 if (message.reasoningContent.isNotBlank()) {
                     target.put("reasoning_content", message.reasoningContent)
+                }
+                if (message.reasoningContextVisible) {
+                    target.put("reasoning_context_visible", true)
                 }
                 if (message.toolCallsJson.isNotBlank()) {
                     target.put("tool_calls", JSONTokener(message.toolCallsJson).nextValue())
@@ -306,6 +311,7 @@ internal object AgentConversationCodec {
             toolCallId = message.toolCallId,
             reasoningContent = message.reasoningContent,
             toolCallsJson = sanitizeToolCallsJson(message.toolCallsJson),
+            reasoningContextVisible = message.reasoningContextVisible,
         )
 
     /** 防止生图工具调用误传内联 data URL 或原始本地文件路径落入持久 transcript。 */

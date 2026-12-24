@@ -108,6 +108,7 @@ class AgentConversationStoreTest {
                     isStreaming = false,
                     elapsedSeconds = 3,
                     collapsed = true,
+                    isEdited = true,
                 ),
                 ToolActivityMessageUi(
                     id = "tool-1",
@@ -198,6 +199,7 @@ class AgentConversationStoreTest {
         assertEquals(ReasoningEffort.HIGH, restored.reasoningEffort)
         assertEquals(conversation.messages, restored.messages)
         assertEquals(conversation.history, restored.history)
+        assertTrue(restored.messages.filterIsInstance<ThinkingMessageUi>().single().isEdited)
     }
 
     @Test

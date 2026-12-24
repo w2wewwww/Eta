@@ -96,6 +96,10 @@ internal fun AgentWorkProcess(
     onOpenBrowser: () -> Unit,
     currentBrowserMessageId: String?,
     retainedStreamingStates: Map<String, StreamingMarkdownState>,
+    messageActionsEnabled: Boolean = true,
+    editableThinkingMessageIds: Set<String> = emptySet(),
+    onEditMessage: (String) -> Unit = {},
+    onDeleteMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     active: Boolean = false,
 ) {
@@ -142,6 +146,9 @@ internal fun AgentWorkProcess(
                             onOpenBrowser = onOpenBrowser,
                             currentBrowserMessageId = currentBrowserMessageId,
                             retainedStreamingStates = retainedStreamingStates,
+                            messageActionsEnabled = messageActionsEnabled,
+                            onEditMessage = onEditMessage,
+                            onDeleteMessage = onDeleteMessage,
                         )
                     }
                 }
@@ -255,6 +262,9 @@ private fun AgentWorkStepNode(
     onOpenBrowser: () -> Unit,
     currentBrowserMessageId: String?,
     retainedStreamingStates: Map<String, StreamingMarkdownState>,
+    messageActionsEnabled: Boolean,
+    onEditMessage: (String) -> Unit,
+    onDeleteMessage: (String) -> Unit,
 ) {
     when (step) {
         is AgentWorkStep.ToolGroup -> WorkTimelineNode(
@@ -291,6 +301,10 @@ private fun AgentWorkStepNode(
                     message = message,
                     retainedStreamingState = retainedStreamingStates[message.id],
                     compact = true,
+                    showMessageActions = !assistantOverlay && message.id in editableThinkingMessageIds,
+                    messageActionsEnabled = messageActionsEnabled,
+                    onEdit = { onEditMessage(message.id) },
+                    onDelete = { onDeleteMessage(message.id) },
                 )
             }
 

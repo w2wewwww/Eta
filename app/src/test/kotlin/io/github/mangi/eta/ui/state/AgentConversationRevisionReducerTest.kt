@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.state
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.ui.model.AgentChatUiState
 import io.github.mangi.eta.ui.model.AgentMessageUi
+import io.github.mangi.eta.ui.model.MessageEditKind
 import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
@@ -141,6 +142,83 @@ class AgentConversationRevisionReducerTest {
     }
 
     @Test
+    fun editingAssistantReplyUpdatesHistoryJournalAndVisibleMessage() {
+        val state = conversationState()
+        val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
+            state = state,
+            targetMessageId = "assistant-2",
+            historyMessageId = "assistant-run-2-0",
+            kind = MessageEditKind.AssistantReply,
+            text = "修改后的回答",
+        )
+
+        assertEquals("修改后的回答", (revised!!.messages[5] as AgentMessageUi).content)
+        assertEquals("修改后的回答", revised.history.single { it.messageId == "assistant-run-2-0" }.content)
+        assertEquals("修改后的回答", revised.journal.single { it.messageId == "assistant-run-2-0" }.content)
+    }
+
+    @Test
+    fun editingThinkingTraceMakesItExplicitContextForTheNextRequest() {
+        val base = conversationState()
+        val state = base.copy(
+            messages = base.messages.toMutableList().apply {
+                add(
+                    5,
+                    ThinkingMessageUi(
+                        id = "thinking-2",
+                        content = "原思考",
+                        isStreaming = false,
+                        sourceMessageId = "assistant-run-2-0",
+                    ),
+                )
+            },
+            history = base.history.map {
+                if (it.role == "assistant" && it.content == "第二答") it.copy(reasoningContent = "原思考") else it
+            },
+            journal = base.journal.map {
+                if (it.role == "assistant" && it.content == "第二答") it.copy(reasoningContent = "原思考") else it
+            },
+        )
+        val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
+            state = state,
+            targetMessageId = "thinking-2",
+            historyMessageId = "assistant-run-2-0",
+            kind = MessageEditKind.ThinkingTrace,
+            text = "可见的修订思考",
+        )!!
+
+        assertEquals("可见的修订思考", revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContent)
+        assertTrue(revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContextVisible)
+        assertEquals("可见的修订思考", (revised.messages[5] as ThinkingMessageUi).content)
+    }
+
+    @Test
+    fun editingAssistantAfterStaleSummaryDropsSummaryFromActiveContext() {
+        val state = conversationState().copy(
+            history = listOf(
+                AgentModelClient.ConversationMessage(
+                    role = "assistant", content = "旧摘要", contextSummary = true,
+                    compactedUserTurns = 1, summaryThroughUserTurn = 2,
+                ),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant", content = "第二答", messageId = "assistant-run-2-0",
+                ),
+            ),
+            journal = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "第一问"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "第一答", messageId = "assistant-run-1-0"),
+                AgentModelClient.ConversationMessage(role = "user", content = "第二问"),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "第二答", messageId = "assistant-run-2-0"),
+            ),
+        )
+        val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
+            state, "assistant-2", "assistant-run-2-0", MessageEditKind.AssistantReply, "新回答",
+        )!!
+        assertTrue(revised.history.none { it.contextSummary })
+        assertEquals("新回答", revised.history.last().content)
+    }
+
+    @Test
     fun visibleMessagesStopAtEditedUserWithoutMutatingTheSource() {
         val messages = conversationState().messages
 
@@ -165,7 +243,12 @@ class AgentConversationRevisionReducerTest {
     private fun conversationState(): AgentChatUiState = AgentChatUiState(
         messages = listOf(
             UserMessageUi(id = "user-1", content = "第一问"),
-            ThinkingMessageUi(id = "thinking-1", content = "思考", isStreaming = false),
+            ThinkingMessageUi(
+                id = "thinking-1",
+                content = "思考",
+                isStreaming = false,
+                sourceMessageId = "assistant-run-1-0",
+            ),
             ToolActivityMessageUi(
                 id = "tool-1",
                 toolName = "test",
@@ -182,11 +265,11 @@ class AgentConversationRevisionReducerTest {
             AgentModelClient.ConversationMessage(role = "user", content = "第一问"),
             AgentModelClient.ConversationMessage(role = "assistant", toolCallsJson = "[]"),
             AgentModelClient.ConversationMessage(role = "tool", content = "结果"),
-            AgentModelClient.ConversationMessage(role = "assistant", content = "第一答"),
+            AgentModelClient.ConversationMessage(role = "assistant", content = "第一答", messageId = "assistant-run-1-0"),
             AgentModelClient.ConversationMessage(role = "user", content = "第二问"),
-            AgentModelClient.ConversationMessage(role = "assistant", content = "第二答"),
+            AgentModelClient.ConversationMessage(role = "assistant", content = "第二答", messageId = "assistant-run-2-0"),
             AgentModelClient.ConversationMessage(role = "user", content = "第三问"),
-            AgentModelClient.ConversationMessage(role = "assistant", content = "第三答"),
+            AgentModelClient.ConversationMessage(role = "assistant", content = "第三答", messageId = "assistant-run-3-0"),
         ),
         input = "草稿",
         isStreaming = false,

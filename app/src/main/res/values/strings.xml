@@ -233,6 +233,7 @@
     <item quantity="one">The selected conversation is still running. Deleting it will stop the task and remove its messages.</item>
     <item quantity="other">Some of the %d selected conversations are still running. Deleting them will stop active tasks and remove their messages.</item>
   </plurals>
+  <string name="conversation_edit_unavailable">This message is not available in the editable history.</string>
   <string name="conversation_delete_message_title">Delete message?</string>
   <string name="conversation_delete_message_body">This message will be deleted.</string>
   <plurals name="conversation_delete_later_turns">
@@ -1160,6 +1161,7 @@
   <string name="permission_status_disabled">Not enabled</string>
   <string name="chat_edit_replace_later">Sending will replace this message and everything after it</string>
   <string name="chat_edit_replace_message">Sending will replace this message</string>
+  <string name="chat_edit_thinking_context">Saving replaces this thinking trace and uses the edited text as a labeled context note in future requests.</string>
   <string name="chat_eta_working">Eta is working…</string>
   <string name="chat_input_hint">Ask Eta to do something</string>
   <string name="chat_stop">Stop</string>

@@ -486,6 +486,8 @@ internal object AgentModelClient {
         val summaryThroughUserTurn: Int = 0,
         val messageId: String = "",
         val compactionArchiveId: String = "",
+        /** 用户编辑后要求将 reasoning 作为普通 assistant 上下文注入。 */
+        val reasoningContextVisible: Boolean = false,
     )
 
     fun interface ToolExecutor {

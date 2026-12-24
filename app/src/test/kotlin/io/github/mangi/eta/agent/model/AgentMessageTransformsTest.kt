@@ -45,6 +45,29 @@ class AgentMessageTransformsTest {
     }
 
     @Test
+    fun editedReasoningIsProjectedAsLabeledAssistantTextWithoutThinkingBlock() {
+        val message = AgentMessage.Assistant(
+            blocks = listOf(
+                AgentAssistantBlock.Thinking(thinking = "修订思考", signature = "stale-signature"),
+                AgentAssistantBlock.Text("结论"),
+            ),
+            reasoningContextVisible = true,
+        )
+
+        val prepared = AgentMessageTransforms.prepareForProvider(
+            messages = listOf(message),
+            targetEndpoint = EndpointKind.CHAT_COMPLETIONS,
+        ).single() as AgentMessage.Assistant
+
+        assertEquals("", prepared.reasoningContent)
+        assertTrue(prepared.textContent.startsWith("[历史思考上下文]\n修订思考\n"))
+        assertTrue(prepared.textContent.endsWith("结论"))
+        assertFalse(prepared.reasoningContextVisible)
+        assertNull(prepared.replayState)
+        assertTrue(prepared.blocks.none { it is AgentAssistantBlock.Thinking })
+    }
+
+    @Test
     fun switchingProtocolStripsForeignReplayStateAndThinkingBlocks() {
         val anthropicTurn = AgentMessage.Assistant(
             blocks = listOf(

@@ -658,6 +658,7 @@ internal object AgentConversationStore {
                         decodeMs = usage?.decodeMs,
                         decodeTokens = usage?.decodeTokens,
                         sourcesJson = sources.toSourcesJsonString(),
+                        isEdited = isEdited,
                     )
                 }
             }
@@ -699,6 +700,7 @@ internal object AgentConversationStore {
                 type = TYPE_THINKING,
                 content = content,
                 elapsedSeconds = elapsedSeconds,
+                isEdited = isEdited,
             )
 
             is ToolActivityMessageUi -> {
@@ -755,6 +757,7 @@ internal object AgentConversationStore {
                 content = content,
                 isStreaming = false,
                 renderMarkdown = renderMarkdown ?: true,
+                isEdited = isEdited,
                 usage = TokenUsageUi(
                     contextTokens = contextTokens,
                     inputTokens = inputTokens,
@@ -824,6 +827,7 @@ internal object AgentConversationStore {
                 isStreaming = false,
                 elapsedSeconds = elapsedSeconds,
                 collapsed = true,
+                isEdited = isEdited,
             )
 
             TYPE_TOOL -> ToolActivityMessageUi(

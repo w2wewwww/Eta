@@ -30,6 +30,16 @@ class AgentConversationCodecTest {
 
         assertEquals("先分析工具参数", replayed.reasoningContent)
         assertEquals("call-1", replayed.toolCalls.single().id)
+
+        val edited = AgentConversationCodec.toAgentMessage(
+            AgentModelClient.ConversationMessage(
+                role = "assistant",
+                content = "回答",
+                reasoningContent = "修订思考",
+                reasoningContextVisible = true,
+            ),
+        ) as AgentMessage.Assistant
+        assertTrue(edited.reasoningContextVisible)
     }
 
     @Test

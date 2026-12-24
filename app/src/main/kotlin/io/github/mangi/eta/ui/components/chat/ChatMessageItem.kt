@@ -340,6 +340,7 @@ internal fun ChatMessageItem(
                 retainedStreamingState = null,
                 showCopyAction = showCopyAction,
                 showMessageActions = showMessageActions,
+                showEditAction = false,
                 regenerateTooltip = stringResource(R.string.action_retry),
                 regenerateContentDescription = stringResource(R.string.action_retry),
                 messageActionsEnabled = messageActionsEnabled,
@@ -353,6 +354,10 @@ internal fun ChatMessageItem(
             retainedStreamingState = retainedStreamingState,
             modifier = modifier,
             compact = compact,
+            showMessageActions = showMessageActions,
+            messageActionsEnabled = messageActionsEnabled,
+            onEdit = { onEditMessage(message.id) },
+            onDelete = { onDeleteMessage(message.id) },
         )
         is RunTraceMessageUi -> RunTraceRow(message = message, onClick = onRunTraceClick, modifier = modifier)
         is ToolActivityMessageUi -> if (message.toolName == ImageGenToolCatalog.TOOL_NAME) {
@@ -783,6 +788,7 @@ private fun AgentMessageBlock(
     retainedStreamingState: StreamingMarkdownState?,
     showCopyAction: Boolean,
     showMessageActions: Boolean,
+    showEditAction: Boolean = true,
     showBranchAction: Boolean = false,
     onBranch: () -> Unit = {},
     regenerateTooltip: String = stringResource(R.string.ui_regenerate_2e1905),
@@ -877,6 +883,15 @@ private fun AgentMessageBlock(
             }
         }
 
+        if (message.isEdited && message.content.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.ui_edited_c36776),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
         AnimatedVisibility(
             visible = !message.isStreaming &&
                 message.sources.isNotEmpty() &&
@@ -924,14 +939,18 @@ private fun AgentMessageBlock(
                 )
                 if (allowSpeech) SpeechReadAloudButton(message.id, message.content)
                 if (showMessageActions) {
-                    if (message.characterEditable) {
+                    if (showEditAction) {
                         TooltipBox(
-                            text = stringResource(R.string.chat_edit_character_reply),
+                            text = stringResource(
+                                if (message.characterEditable) R.string.chat_edit_character_reply else R.string.action_edit,
+                            ),
                             enabled = messageActionsEnabled,
                         ) {
                             AnswerActionButton(
                                 icon = ChatActionIcons.Edit,
-                                contentDescription = stringResource(R.string.chat_edit_character_reply),
+                                contentDescription = stringResource(
+                                    if (message.characterEditable) R.string.chat_edit_character_reply else R.string.action_edit,
+                                ),
                                 onClick = onEdit,
                                 enabled = messageActionsEnabled,
                             )
@@ -1112,6 +1131,10 @@ internal fun ThinkingRow(
     retainedStreamingState: StreamingMarkdownState?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    showMessageActions: Boolean = false,
+    messageActionsEnabled: Boolean = true,
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     DisposableEffect(retainedStreamingState) {
         retainedStreamingState?.attachContent()
@@ -1263,6 +1286,41 @@ internal fun ThinkingRow(
                         modifier = contentModifier,
                     )
                 }
+            }
+        }
+
+        if (expanded && message.isEdited) {
+            Text(
+                text = stringResource(R.string.ui_edited_c36776),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(start = if (compact) 0.dp else 12.dp, bottom = 4.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showMessageActions && expanded && !message.isStreaming && message.content.isNotBlank(),
+            enter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(120), shrinkTowards = Alignment.Top),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (compact) 0.dp else 12.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                AnswerActionButton(
+                    icon = ChatActionIcons.Edit,
+                    contentDescription = stringResource(R.string.action_edit),
+                    onClick = onEdit,
+                    enabled = messageActionsEnabled,
+                )
+                AnswerActionButton(
+                    icon = ChatActionIcons.Trash,
+                    contentDescription = stringResource(R.string.ui_delete_3755f5),
+                    onClick = onDelete,
+                    enabled = messageActionsEnabled,
+                )
             }
         }
     }

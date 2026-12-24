@@ -421,6 +421,7 @@ internal class AgentRunMessageProjector(
                     isStreaming = true,
                     elapsedSeconds = elapsedSeconds,
                     collapsed = false,
+                    sourceMessageId = assistantHistoryMessageId(runId, round),
                 )
             } else {
                 message
@@ -434,6 +435,7 @@ internal class AgentRunMessageProjector(
             isStreaming = true,
             elapsedSeconds = elapsedSeconds,
             collapsed = false,
+            sourceMessageId = assistantHistoryMessageId(runId, round),
         )
     }
 
@@ -460,6 +462,7 @@ internal class AgentRunMessageProjector(
                 isStreaming = false,
                 elapsedSeconds = 0,
                 collapsed = true,
+                sourceMessageId = assistantHistoryMessageId(runId, round),
             )
         )
     }
@@ -857,6 +860,9 @@ internal class AgentRunMessageProjector(
 
     private fun assistantMessageId(runId: String, round: Int, index: Int): String =
         "${assistantMessagePrefix(runId)}$round-$index"
+
+    private fun assistantHistoryMessageId(runId: String, round: Int): String =
+        "assistant-$runId-$round"
 
     private fun thinkingMessageId(runId: String, round: Int, index: Int): String =
         "$runId-thinking-$round-$index"

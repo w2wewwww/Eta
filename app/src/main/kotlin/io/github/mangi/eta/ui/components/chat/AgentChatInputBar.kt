@@ -150,6 +150,7 @@ internal fun AgentChatInputBar(
     isEditingMessage: Boolean,
     editHasLaterTurns: Boolean,
     preserveFollowingMessages: Boolean,
+    editingThinkingTrace: Boolean = false,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
     onCompactContext: () -> Unit,
     canCompactContext: Boolean,
@@ -215,7 +216,8 @@ internal fun AgentChatInputBar(
     var syncedVersion by remember { mutableIntStateOf(inputSyncVersion) }
     val canSend = textFieldState.text.isNotBlank() ||
         pendingImages.isNotEmpty() ||
-        pendingFileReferences.isNotEmpty()
+        pendingFileReferences.isNotEmpty() ||
+        (isEditingMessage && editingThinkingTrace)
 
     LaunchedEffect(isEditingMessage, inputSyncVersion) {
         // 编辑态与排队消息撤回由外部业务状态驱动；普通输入只保留在本地，避免每个字符把聊天舞台
@@ -311,7 +313,9 @@ internal fun AgentChatInputBar(
             exit = fadeOut(tween(100)) + shrinkVertically(tween(140)),
         ) {
             Text(
-                text = if (preserveFollowingMessages) {
+                text = if (editingThinkingTrace) {
+                    stringResource(R.string.chat_edit_thinking_context)
+                } else if (preserveFollowingMessages) {
                     stringResource(R.string.chat_edit_preserve_following)
                 } else if (editHasLaterTurns) {
                     stringResource(R.string.chat_edit_replace_later)
@@ -613,6 +617,7 @@ internal fun AgentChatInputBar(
                                         ),
                                         contentDescription = when {
                                             stopIcon -> stringResource(R.string.chat_stop)
+                                            isEditingMessage && editingThinkingTrace -> stringResource(R.string.chat_save_message)
                                             isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
                                             else -> stringResource(R.string.chat_send)
                                         },

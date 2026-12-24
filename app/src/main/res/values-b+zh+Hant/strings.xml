@@ -244,6 +244,7 @@
   <plurals name="conversation_batch_delete_active_body">
     <item quantity="other">所選的 %d 筆對話中包含執行中的任務，刪除將先停止任務並永久移除訊息。</item>
   </plurals>
+  <string name="conversation_edit_unavailable">這則訊息不在可編輯的對話歷史中。</string>
   <string name="conversation_delete_message_title">要刪除訊息嗎？</string>
   <string name="conversation_delete_message_body">此訊息將被刪除。</string>
   <plurals name="conversation_delete_later_turns">
@@ -1143,6 +1144,7 @@
   <string name="permission_status_disabled">未啟用</string>
   <string name="chat_edit_replace_later">傳送後將取代此訊息及其後的內容</string>
   <string name="chat_edit_replace_message">傳送後將取代此訊息</string>
+  <string name="chat_edit_thinking_context">儲存後會取代這段思考；修訂內容將作為標記過的上下文備註用於後續請求。</string>
   <string name="chat_eta_working">Eta 正在執行…</string>
   <string name="chat_input_hint">交給 Eta 完成</string>
   <string name="chat_stop">停止</string>

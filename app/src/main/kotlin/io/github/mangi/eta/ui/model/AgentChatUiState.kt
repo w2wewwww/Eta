@@ -81,6 +81,7 @@ data class AgentMessageUi(
     val candidateCount: Int = 1,
     val selectedCandidate: Int = 0,
     val sources: List<MessageSourceUi> = emptyList(),
+    val isEdited: Boolean = false,
 ) : AgentChatMessageUi
 
 enum class SystemNoticeCode(val wireValue: String) {
@@ -173,6 +174,9 @@ data class ThinkingMessageUi(
     val isStreaming: Boolean,
     val elapsedSeconds: Int? = null,
     val collapsed: Boolean = false,
+    /** 与同一轮 assistant 回复关联的稳定消息 ID，便于编辑思考内容时同步上下文。 */
+    val sourceMessageId: String = "",
+    val isEdited: Boolean = false,
 ) : AgentChatMessageUi
 
 /**
@@ -249,6 +253,12 @@ internal data class QueuedMessageUi(
     val immediateInterrupt: Boolean = false,
 )
 
+enum class MessageEditKind {
+    UserPrompt,
+    AssistantReply,
+    ThinkingTrace,
+}
+
 @Immutable
 data class MessageEditUiState(
     val targetMessageId: String,
@@ -257,6 +267,8 @@ data class MessageEditUiState(
     val previousFileReferences: List<PendingFileReferenceUi>,
     val hasLaterTurns: Boolean,
     val preserveFollowingMessages: Boolean = false,
+    val kind: MessageEditKind = MessageEditKind.UserPrompt,
+    val historyMessageId: String = "",
 )
 
 /** 角色对话在界面上的身份投影；普通对话返回 null。 */

@@ -49,7 +49,8 @@ internal object AgentMessageTransforms {
         chatToolCallIdFormat: OpenAiChatToolCallIdFormat = OpenAiChatToolCallIdFormat.STANDARD,
     ): List<AgentMessage> {
         val screenProjected = AssistantScreenContextProjection.project(messages)
-        val withAttachedToolImages = attachToolResultImages(screenProjected, toolResultImages)
+        val reasoningProjected = projectEditedReasoningContext(screenProjected)
+        val withAttachedToolImages = attachToolResultImages(reasoningProjected, toolResultImages)
         val imageNormalized = if (supportsImages) {
             withAttachedToolImages
         } else {
@@ -107,6 +108,29 @@ internal object AgentMessageTransforms {
             images = message.images,
         )
     }
+
+    private fun projectEditedReasoningContext(messages: List<AgentMessage>): List<AgentMessage> =
+        messages.map { message ->
+            if (message !is AgentMessage.Assistant ||
+                !message.reasoningContextVisible ||
+                message.reasoningContent.isBlank()
+            ) {
+                message
+            } else {
+                val reasoningText = "[历史思考上下文]\n${message.reasoningContent}"
+                val projectedBlocks = buildList {
+                    add(AgentAssistantBlock.Text(reasoningText + "\n"))
+                    message.blocks.forEach { block ->
+                        if (block !is AgentAssistantBlock.Thinking) add(block)
+                    }
+                }
+                message.copy(
+                    blocks = projectedBlocks,
+                    reasoningContextVisible = false,
+                    replayState = null,
+                )
+            }
+        }
 
     private fun attachToolResultImages(
         messages: List<AgentMessage>,

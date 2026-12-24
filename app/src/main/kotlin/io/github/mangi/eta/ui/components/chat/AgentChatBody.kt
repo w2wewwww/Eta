@@ -101,6 +101,7 @@ import io.github.mangi.eta.ui.model.AgentMessageUi
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.model.ConversationHistoryLoadState
 import io.github.mangi.eta.ui.model.LiveTurnUsageUi
+import io.github.mangi.eta.ui.model.MessageEditKind
 import io.github.mangi.eta.ui.model.MessageEditUiState
 import io.github.mangi.eta.ui.model.PendingFileReferenceUi
 import io.github.mangi.eta.ui.model.PendingImageUi
@@ -671,6 +672,14 @@ internal fun AgentConversationMessages(
     val finalResultMessageIds = remember(visibleMessages, isStreaming) {
         resolveFinalResultMessageIds(visibleMessages, isStreaming = isStreaming)
     }
+    val isRoleplayConversation = LocalRoleplayChat.current != null
+    val editableThinkingMessageIds = remember(visibleMessages, isRoleplayConversation) {
+        if (isRoleplayConversation) emptySet() else {
+            visibleMessages.filterIsInstance<ThinkingMessageUi>()
+                .filter { !it.isStreaming && it.content.isNotBlank() }
+                .mapTo(mutableSetOf()) { it.id }
+        }
+    }
     val branchMessageIds = remember(visibleMessages, isStreaming) {
         ConversationBranchBoundary.eligibleMessageIds(visibleMessages.branchMessageOutline(), running = isStreaming)
     }
@@ -999,10 +1008,11 @@ internal fun AgentConversationMessages(
                                     message.id == currentBrowserMessageId,
                                 showCopyAction = message !is AgentMessageUi ||
                                     message.characterEditable || message.id in finalResultMessageIds,
-                                showMessageActions = !assistantOverlay && (
-                                    message.id in finalResultMessageIds ||
-                                        (message is AgentMessageUi && message.characterEditable)
-                                    ),
+                                showMessageActions = !assistantOverlay && when (message) {
+                                    is AgentMessageUi -> message.id in finalResultMessageIds || message.characterEditable
+                                    is ThinkingMessageUi -> message.id in editableThinkingMessageIds
+                                    else -> false
+                                },
                                 messageActionsEnabled = messageActionsEnabled,
                                 showBranchAction = !assistantOverlay && message.id in branchMessageIds,
                                 onBranchMessage = onBranchMessage,
@@ -1025,6 +1035,10 @@ internal fun AgentConversationMessages(
                                 onOpenBrowser = onOpenBrowser,
                                 currentBrowserMessageId = currentBrowserMessageId,
                                 retainedStreamingStates = streamingMarkdownStates,
+                                messageActionsEnabled = messageActionsEnabled,
+                                editableThinkingMessageIds = editableThinkingMessageIds,
+                                onEditMessage = onEditMessage,
+                                onDeleteMessage = onDeleteMessage,
                                 modifier = itemModifier,
                             )
                         }
@@ -1365,6 +1379,7 @@ internal fun AgentChatBottomBar(
                         isEditingMessage = messageEdit != null,
                         editHasLaterTurns = messageEdit?.hasLaterTurns == true,
                         preserveFollowingMessages = messageEdit?.preserveFollowingMessages == true,
+                        editingThinkingTrace = messageEdit?.kind == MessageEditKind.ThinkingTrace,
                         onSubmit = onSubmit,
                         onInterruptAndSubmit = onInterruptAndSubmit,
                         onSteerQueuedMessage = onSteerQueuedMessage,
