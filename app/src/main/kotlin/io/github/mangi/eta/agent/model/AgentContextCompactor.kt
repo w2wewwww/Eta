@@ -61,7 +61,8 @@ internal class AgentContextCompactor(
         val protectedUser = plan.protectedUser
         val foldedSlice = history.take(end)
         val source = foldedSlice.filterNot { it === protectedUser }
-        val durable = AgentConversationCodec.transcript(source, 0)
+        val contextProjectedSource = AgentMessageTransforms.projectEditedReasoningContext(source)
+        val durable = AgentConversationCodec.transcript(contextProjectedSource, 0)
         if (durable.isEmpty()) {
             throw failure(
                 "CONTEXT_NOT_COMPACTABLE",

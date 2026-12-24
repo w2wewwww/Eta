@@ -701,6 +701,7 @@ internal object AgentConversationStore {
                 content = content,
                 elapsedSeconds = elapsedSeconds,
                 isEdited = isEdited,
+                resultSummary = sourceMessageId.takeIf(String::isNotBlank),
             )
 
             is ToolActivityMessageUi -> {
@@ -827,6 +828,7 @@ internal object AgentConversationStore {
                 isStreaming = false,
                 elapsedSeconds = elapsedSeconds,
                 collapsed = true,
+                sourceMessageId = resultSummary.orEmpty(),
                 isEdited = isEdited,
             )
 

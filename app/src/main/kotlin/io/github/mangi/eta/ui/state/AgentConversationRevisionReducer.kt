@@ -10,6 +10,8 @@ import io.github.mangi.eta.ui.model.UserMessageUi
 
 /** 以用户轮次为边界同步裁剪展示消息与模型上下文。 */
 internal object AgentConversationRevisionReducer {
+    const val LEGACY_ASSISTANT_CONTENT_ID = "__legacy_assistant_content__"
+
     data class Boundary(
         val userMessage: UserMessageUi,
         val userMessageIndex: Int,
@@ -133,12 +135,22 @@ internal object AgentConversationRevisionReducer {
             MessageEditKind.UserPrompt -> entry
         }
 
+        fun isTarget(entry: AgentModelClient.ConversationMessage): Boolean =
+            entry.role == "assistant" && (
+                entry.messageId == historyMessageId ||
+                    historyMessageId == LEGACY_ASSISTANT_CONTENT_ID &&
+                    entry.messageId.isBlank() &&
+                    kind == MessageEditKind.AssistantReply &&
+                    target is AgentMessageUi &&
+                    entry.content == target.content
+                )
+
         fun updateTranscript(
             source: List<AgentModelClient.ConversationMessage>,
         ): Pair<List<AgentModelClient.ConversationMessage>, Boolean> {
             var changed = false
             val updated = source.map { entry ->
-                if (entry.role == "assistant" && entry.messageId == historyMessageId) {
+                if (isTarget(entry)) {
                     changed = true
                     revise(entry)
                 } else entry
@@ -151,24 +163,24 @@ internal object AgentConversationRevisionReducer {
         val (updatedJournal, journalChanged) = updateTranscript(sourceJournal)
         if (!historyChanged && !journalChanged) return null
 
-        val journalTargetIndex = sourceJournal.indexOfFirst {
-            it.role == "assistant" && it.messageId == historyMessageId
-        }
+        val journalTargetIndex = sourceJournal.indexOfFirst(::isTarget)
         val targetUserTurn = if (journalTargetIndex >= 0) {
             sourceJournal.take(journalTargetIndex).sumOf {
                 it.compactedUserTurns + if (it.role == "user") 1 else 0
             }.coerceAtLeast(1)
         } else null
-        val staleSummaryExists = targetUserTurn != null &&
-            (state.history + updatedJournal).any {
-                it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn
-            }
+        fun summaryIsStale(entry: AgentModelClient.ConversationMessage): Boolean =
+            entry.contextSummary && targetUserTurn != null &&
+                (entry.summaryThroughUserTurn <= 0 || entry.summaryThroughUserTurn >= targetUserTurn)
+
+        val staleSummaryExists = (state.history + updatedJournal).any(::summaryIsStale)
         val revisedJournal = if (staleSummaryExists) {
-            updatedJournal.filterNot { it.contextSummary && it.summaryThroughUserTurn >= targetUserTurn!! }
+            updatedJournal.filterNot(::summaryIsStale)
         } else updatedJournal
         val revisedHistory = when {
             staleSummaryExists -> revisedJournal
             historyChanged -> updatedHistory
+            journalChanged -> revisedJournal
             else -> state.history
         }
 

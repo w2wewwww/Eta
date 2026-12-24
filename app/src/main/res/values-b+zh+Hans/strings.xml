@@ -247,9 +247,9 @@
   </plurals>
   <string name="conversation_edit_unavailable">这条消息不在可编辑的会话历史中。</string>
   <string name="conversation_delete_message_title">删除消息？</string>
-  <string name="conversation_delete_message_body">这条消息将被删除。</string>
+  <string name="conversation_delete_message_body">这条消息所在的整轮对话将被删除。</string>
   <plurals name="conversation_delete_later_turns">
-    <item quantity="other">这条消息及之后 %d 轮对话将被删除。</item>
+    <item quantity="other">这条消息所在的整轮及之后 %d 轮对话将被删除。</item>
   </plurals>
   <string name="conversation_regenerate_title">重新生成回复？</string>
   <plurals name="conversation_regenerate_later_turns">

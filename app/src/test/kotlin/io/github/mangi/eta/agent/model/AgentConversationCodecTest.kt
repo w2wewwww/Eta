@@ -40,6 +40,17 @@ class AgentConversationCodecTest {
             ),
         ) as AgentMessage.Assistant
         assertTrue(edited.reasoningContextVisible)
+        val restored = AgentConversationCodec.decodeTranscript(
+            AgentConversationCodec.encodeTranscriptForStorage(
+                listOf(
+                    AgentConversationCodec.toConversationMessage(edited),
+                ),
+            ),
+        ).single()
+        assertTrue(restored.reasoningContextVisible)
+        assertTrue(
+            (AgentConversationCodec.toAgentMessage(restored) as AgentMessage.Assistant).reasoningContextVisible,
+        )
     }
 
     @Test

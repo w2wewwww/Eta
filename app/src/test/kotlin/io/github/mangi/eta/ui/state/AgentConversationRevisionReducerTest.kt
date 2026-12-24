@@ -190,7 +190,41 @@ class AgentConversationRevisionReducerTest {
         assertEquals("可见的修订思考", revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContent)
         assertTrue(revised.history.single { it.messageId == "assistant-run-2-0" }.reasoningContextVisible)
         assertEquals("可见的修订思考", (revised.messages[5] as ThinkingMessageUi).content)
-        assertEquals(1, revised.messages.filterIsInstance<ThinkingMessageUi>().size)
+        assertEquals(
+            1,
+            revised.messages.filterIsInstance<ThinkingMessageUi>()
+                .count { it.sourceMessageId == "assistant-run-2-0" },
+        )
+    }
+
+    @Test
+    fun editingJournalOnlyAssistantPromotesRevisedJournalIntoActiveContext() {
+        val full = conversationState()
+        val target = AgentModelClient.ConversationMessage(
+            role = "assistant", content = "旧档案回复", messageId = "legacy-final",
+        )
+        val state = full.copy(
+            history = listOf(AgentModelClient.ConversationMessage(role = "user", content = "活跃尾轮")),
+            journal = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "旧问题"),
+                target,
+            ),
+            messages = listOf(
+                UserMessageUi(id = "legacy-user", content = "旧问题"),
+                AgentMessageUi(id = "legacy-final", content = "旧档案回复"),
+            ),
+        )
+
+        val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
+            state = state,
+            targetMessageId = "legacy-final",
+            historyMessageId = "legacy-final",
+            kind = MessageEditKind.AssistantReply,
+            text = "修订后的档案回复",
+        )!!
+
+        assertEquals("修订后的档案回复", revised.history.last().content)
+        assertEquals("修订后的档案回复", revised.journal.last().content)
     }
 
     @Test

@@ -235,10 +235,10 @@
   </plurals>
   <string name="conversation_edit_unavailable">This message is not available in the editable history.</string>
   <string name="conversation_delete_message_title">Delete message?</string>
-  <string name="conversation_delete_message_body">This message will be deleted.</string>
+  <string name="conversation_delete_message_body">The entire turn containing this message will be deleted.</string>
   <plurals name="conversation_delete_later_turns">
-    <item quantity="one">This message and %d later turn will be deleted.</item>
-    <item quantity="other">This message and %d later turns will be deleted.</item>
+    <item quantity="one">This entire turn and %d later turn will be deleted.</item>
+    <item quantity="other">This entire turn and %d later turns will be deleted.</item>
   </plurals>
   <string name="conversation_regenerate_title">Regenerate response?</string>
   <plurals name="conversation_regenerate_later_turns">

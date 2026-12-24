@@ -109,7 +109,7 @@ internal object AgentMessageTransforms {
         )
     }
 
-    private fun projectEditedReasoningContext(messages: List<AgentMessage>): List<AgentMessage> =
+    internal fun projectEditedReasoningContext(messages: List<AgentMessage>): List<AgentMessage> =
         messages.map { message ->
             if (message !is AgentMessage.Assistant ||
                 !message.reasoningContextVisible ||

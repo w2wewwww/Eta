@@ -1927,10 +1927,15 @@ internal class AgentAppState(
     ) {
         if (!homeState.isConversationLoaded || homeState.isCompacting ||
             selectedConversationId in pendingConversationDeletes) return
-        val prompt = (submittedText ?: homeState.input).trim()
+        val activeEdit = homeState.messageEdit
+        val rawPrompt = submittedText ?: homeState.input
+        val prompt = if (activeEdit != null && activeEdit.kind != MessageEditKind.UserPrompt) {
+            rawPrompt
+        } else {
+            rawPrompt.trim()
+        }
         val pendingImages = homeState.pendingImages
         val pendingFileReferences = homeState.pendingFileReferences
-        val activeEdit = homeState.messageEdit
         if (
             prompt.isBlank() &&
             pendingImages.isEmpty() &&
@@ -2230,12 +2235,20 @@ internal class AgentAppState(
     }
 
     private fun historyAssistantIdForUiMessage(message: AgentChatMessageUi): String? {
-        val candidates = (homeState.history + homeState.journal)
-            .asSequence()
-            .filter { it.role == "assistant" && it.messageId.isNotBlank() }
-            .distinctBy { it.messageId }
-            .toList()
-        if (candidates.isEmpty()) return null
+        val source = homeState.history + homeState.journal
+        val allAssistantMessages = source.filter { it.role == "assistant" }.distinct()
+        val candidates = allAssistantMessages.filter { it.messageId.isNotBlank() }.distinctBy { it.messageId }
+        if (candidates.isEmpty()) {
+            if (message is AgentMessageUi) {
+                val legacyMatches = allAssistantMessages.filter {
+                    it.messageId.isBlank() && it.content == message.content
+                }
+                if (legacyMatches.size == 1) {
+                    return AgentConversationRevisionReducer.LEGACY_ASSISTANT_CONTENT_ID
+                }
+            }
+            return null
+        }
         val explicit = when (message) {
             is AgentMessageUi -> message.id
             is ThinkingMessageUi -> message.sourceMessageId
@@ -2261,6 +2274,14 @@ internal class AgentAppState(
             }
         }
         matchingContent.singleOrNull()?.messageId?.let { return it }
+        if (message is AgentMessageUi) {
+            val legacyMatches = allAssistantMessages.filter {
+                it.messageId.isBlank() && it.content == message.content
+            }
+            if (legacyMatches.size == 1) {
+                return AgentConversationRevisionReducer.LEGACY_ASSISTANT_CONTENT_ID
+            }
+        }
         if (message is ThinkingMessageUi) {
             val marker = "-thinking-"
             val markerIndex = message.id.indexOf(marker)

@@ -108,6 +108,7 @@ class AgentConversationStoreTest {
                     isStreaming = false,
                     elapsedSeconds = 3,
                     collapsed = true,
+                    sourceMessageId = "assistant-run-1-1",
                     isEdited = true,
                 ),
                 ToolActivityMessageUi(
@@ -124,6 +125,7 @@ class AgentConversationStoreTest {
                     content = "| 项目 | 内容 |\n| --- | --- |\n| 电量 | 88% |",
                     isStreaming = false,
                     renderMarkdown = true,
+                    isEdited = true,
                     usage = TokenUsageUi(
                         contextTokens = 100,
                         inputTokens = 30,
@@ -200,6 +202,7 @@ class AgentConversationStoreTest {
         assertEquals(conversation.messages, restored.messages)
         assertEquals(conversation.history, restored.history)
         assertTrue(restored.messages.filterIsInstance<ThinkingMessageUi>().single().isEdited)
+        assertEquals("assistant-run-1-1", restored.messages.filterIsInstance<ThinkingMessageUi>().single().sourceMessageId)
     }
 
     @Test
