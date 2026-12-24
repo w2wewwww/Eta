@@ -1892,11 +1892,7 @@ internal class AgentAppState(
                 .takeIf { group -> group.any { it.id == edit.targetMessageId } }
                 ?.joinToString("") { if (it.id == edit.targetMessageId) text else it.content }
                 ?: text
-            MessageEditKind.ThinkingTrace -> homeState.messages.filterIsInstance<ThinkingMessageUi>()
-                .filter { historyAssistantIdForUiMessage(it) == historyId }
-                .takeIf { group -> group.any { it.id == edit.targetMessageId } }
-                ?.joinToString("") { if (it.id == edit.targetMessageId) text else it.content }
-                ?: text
+            MessageEditKind.ThinkingTrace -> text
             MessageEditKind.UserPrompt -> text
         }
         val revised = AgentConversationRevisionReducer.editHistoricalAssistant(
@@ -2315,9 +2311,13 @@ internal class AgentAppState(
                 }
                 is ThinkingMessageUi -> {
                     val historyId = historyAssistantIdForUiMessage(target) ?: return
+                    val historySource = homeState.journal.ifEmpty { homeState.history }
+                    val reasoningDraft = historySource.firstOrNull {
+                        it.role == "assistant" && it.messageId == historyId
+                    }?.reasoningContent?.takeIf(String::isNotBlank) ?: target.content
                     updateCurrentConversation(
                         homeState.copy(
-                            input = target.content,
+                            input = reasoningDraft,
                             pendingImages = emptyList(),
                             pendingFileReferences = emptyList(),
                             messageEdit = MessageEditUiState(
