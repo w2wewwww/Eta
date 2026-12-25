@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import io.github.mangi.eta.agent.terminal.linux.AndroidBusyBox
+import io.github.mangi.eta.agent.terminal.linux.AndroidProxyPolicy
 import io.github.mangi.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.linux.LinuxLaunchDiagnostics
 import io.github.mangi.eta.agent.terminal.linux.ProotCommandBuilder
@@ -334,6 +335,7 @@ internal class ShellProcessSupervisor(
             "$innerScriptHead\n$mountsBlock\n$innerScriptTail"
         }
         val discovery = AndroidBusyBox.discoveryScript()
+        val proxyDiscovery = AndroidProxyPolicy.discoveryScript()
         val mountFailedPrefix = LinuxLaunchDiagnostics.MOUNT_FAILED_PREFIX
         val mountExit = LinuxLaunchDiagnostics.LAUNCH_SETUP_FAILED_EXIT_CODE
         val missingExit = LinuxLaunchDiagnostics.LAUNCH_PREREQUISITE_MISSING_EXIT_CODE
@@ -351,7 +353,7 @@ internal class ShellProcessSupervisor(
                 "fi; "
         // Alpine 的 /bin/sh 是指向 /bin/busybox 的绝对符号链接，Android 侧 -x 会按宿主根目录
         // 解析链接目标而误判缺失；符号链接视为存在，真实可执行性由 chroot 后的内核解析兜底。
-        return "$discovery; " +
+        return "$discovery; $proxyDiscovery; " +
             "[ -n \"${'$'}eta_busybox\" ] || { echo '${LinuxLaunchDiagnostics.BUSYBOX_MISSING_MARKER}' >&2; exit $missingExit; }; " +
             "eta_rootfs=$rootfs; " +
             "[ -f \"${'$'}eta_rootfs/${LinuxEnvironmentPaths.READY_MARKER}\" ] && " +
@@ -361,7 +363,7 @@ internal class ShellProcessSupervisor(
             hostWorkspacePrep +
             "\"${'$'}eta_busybox\" unshare -m --propagation private " +
             "\"${'$'}eta_busybox\" ash -c ${shellQuote(innerScript)} eta-linux " +
-            "\"${'$'}eta_rootfs\" \"${'$'}eta_busybox\" $mode $payload"
+            "\"${'$'}eta_rootfs\" \"${'$'}eta_busybox\" $mode $payload \"${'$'}eta_proxy_url\""
     }
 
     internal fun buildLinuxChrootMountScript(): String {
@@ -372,6 +374,7 @@ internal class ShellProcessSupervisor(
             eta_busybox=${'$'}2
             eta_mode=${'$'}3
             eta_payload=${'$'}4
+            eta_proxy_url=${'$'}5
             eta_fail_mount() {
               printf '$mountFailedPrefix%s\n' "${'$'}1" >&2
               exit $mountExit
@@ -411,16 +414,22 @@ internal class ShellProcessSupervisor(
         """.trimIndent()
     }
 
-    internal fun buildLinuxChrootExecScript(termType: String): String = """
+    internal fun buildLinuxChrootExecScript(termType: String): String {
+        val proxyPreparation = AndroidProxyPolicy.prepareProxyVariablesScript()
+        val proxyAssignments = AndroidProxyPolicy.dynamicEnvironmentAssignments()
+        return """
+        ${proxyPreparation}
         if [ "${'$'}eta_mode" = command ]; then
           if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
             exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
+              ${proxyAssignments} \
               HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
               LANG=C.UTF-8 LC_ALL=C.UTF-8 \
               PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
               /bin/sh -lc "${'$'}eta_payload"
           fi
           exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
+            ${proxyAssignments} \
             HOME=/root USER=root LOGNAME=root SHELL=/bin/sh TERM=$termType NO_COLOR=1 \
             LANG=C.UTF-8 LC_ALL=C.UTF-8 \
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -436,17 +445,20 @@ internal class ShellProcessSupervisor(
         fi
         if [ -x "${'$'}eta_rootfs/usr/bin/env" ]; then
           exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /usr/bin/env -i \
+            ${proxyAssignments} \
             HOME=/root USER=root LOGNAME=root SHELL="${'$'}eta_shell" TERM=$termType \
             LANG=C.UTF-8 LC_ALL=C.UTF-8 \
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "${'$'}eta_shell"
         fi
         exec "${'$'}eta_busybox" chroot "${'$'}eta_rootfs" /bin/busybox env -i \
+          ${proxyAssignments} \
           HOME=/root USER=root LOGNAME=root SHELL="${'$'}eta_shell" TERM=$termType \
           LANG=C.UTF-8 LC_ALL=C.UTF-8 \
           PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
           "${'$'}eta_shell"
     """.trimIndent()
+    }
 
     private fun terminateProcessTree(
         process: Process,

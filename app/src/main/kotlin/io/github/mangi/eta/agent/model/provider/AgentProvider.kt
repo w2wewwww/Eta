@@ -33,7 +33,7 @@ internal enum class EndpointKind {
 }
 
 internal enum class ProviderRequestPurpose {
-    CHAT, COMPACTION, REPLY_REWRITE, TRANSCRIPT_REFINE, TITLE_GENERATION;
+    CHAT, COMPACTION, REPLY_REWRITE, TRANSCRIPT_REFINE, TITLE_GENERATION, MODEL_AVAILABILITY_TEST;
 
     val allowsTools: Boolean get() = this == CHAT
 }
@@ -57,9 +57,13 @@ internal data class ProviderRequest(
                 apiKey = "",
             )
         } ?: config
-        return if (!purpose.allowsTools && purpose != ProviderRequestPurpose.COMPACTION) {
-            connected.copy(hostedWebSearchEnabled = false, extraBodyJson = "", customBody = emptyList())
-        } else connected
+        return when {
+            purpose == ProviderRequestPurpose.MODEL_AVAILABILITY_TEST ->
+                connected.copy(hostedWebSearchEnabled = false)
+            !purpose.allowsTools && purpose != ProviderRequestPurpose.COMPACTION ->
+                connected.copy(hostedWebSearchEnabled = false, extraBodyJson = "", customBody = emptyList())
+            else -> connected
+        }
     }
 
     val effectiveTools: List<AgentToolDefinition> get() =

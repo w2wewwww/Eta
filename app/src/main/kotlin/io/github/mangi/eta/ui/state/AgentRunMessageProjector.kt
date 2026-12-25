@@ -4,6 +4,8 @@ import android.os.SystemClock
 import io.github.mangi.eta.agent.model.format.CitationFormatter
 import io.github.mangi.eta.agent.model.format.CitationSource
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
+import io.github.mangi.eta.agent.runtime.UserQuestionAnswerSet
+import io.github.mangi.eta.agent.runtime.UserQuestionRequest
 import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.subagent.SubagentActivitySnapshot
@@ -21,6 +23,7 @@ import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.UserMessageUi
+import io.github.mangi.eta.ui.model.UserQuestionMessageUi
 
 internal class AgentRunMessageProjector(
     private val nowElapsedRealtime: () -> Long = { SystemClock.elapsedRealtime() },
@@ -157,6 +160,26 @@ internal class AgentRunMessageProjector(
             )
         }
         is AgentEvent.ModelRetryScheduled -> scheduleModelRetry(runId, event, messages)
+        is AgentEvent.UserQuestionRequested -> {
+            val request = runCatching { UserQuestionRequest.parseJson(event.requestJson) }.getOrNull()
+            if (request == null) {
+                messages
+            } else {
+                val id = "question-$runId-${event.toolCallId}"
+                messages.filterNot { it.id == id } + UserQuestionMessageUi(
+                    id = id,
+                    runId = runId,
+                    toolCallId = event.toolCallId,
+                    request = request,
+                )
+            }
+        }
+        is AgentEvent.UserQuestionAnswered -> messages.map { message ->
+            if (message is UserQuestionMessageUi && message.toolCallId == event.toolCallId) {
+                val answer = runCatching { UserQuestionAnswerSet.parse(message.request, event.answerJson) }.getOrNull()
+                message.copy(answers = answer?.answers?.associateBy { it.questionId }.orEmpty(), submitted = answer != null)
+            } else message
+        }
         is AgentEvent.RunFailed -> failRunningTools(event.reason, finalizeText(runId, finalizeThinking(runId, messages)))
         is AgentEvent.AssistantReceived -> if (event.reasoningContent.isBlank()) messages else {
             ensureCompletedThinking(runId, event.round, event.reasoningContent, messages)
@@ -328,6 +351,7 @@ internal class AgentRunMessageProjector(
             id = "assistant-$runId-retry-${event.round}",
             code = SystemNoticeCode.ModelRetry,
             detail = event.displayMessage,
+            upstreamError = event.upstreamError.takeIf(String::isNotBlank),
         )
         return finalized.filterNot { it.id == notice.id } + notice
     }
@@ -970,6 +994,7 @@ internal class AgentRunMessageProjector(
             content: String,
             notice: SystemNoticeCode?,
             detail: String? = null,
+            upstreamError: String? = null,
             pendingUsage: TokenUsageUi? = null,
         ): List<AgentChatMessageUi> {
             val turnStartIndex = messages.indexOfLast { it is UserMessageUi }
@@ -1008,13 +1033,13 @@ internal class AgentRunMessageProjector(
                         usage = settledUsage,
                     )
                 } else {
-                    SystemNoticeMessageUi(id = id, code = notice, detail = detail, usage = settledUsage)
+                    SystemNoticeMessageUi(id = id, code = notice, detail = detail, upstreamError = upstreamError, usage = settledUsage)
                 }
             }
             val target = messages[targetIndex] as AgentMessageUi
             val settledUsage = pendingUsage?.takeUnless { it.isEmpty } ?: target.usage ?: existingSegmentUsage
             val replacement = if (notice != null) {
-                SystemNoticeMessageUi(id = target.id, code = notice, detail = detail, usage = settledUsage)
+                SystemNoticeMessageUi(id = target.id, code = notice, detail = detail, upstreamError = upstreamError, usage = settledUsage)
             } else {
                 val round = target.id.assistantRound(runId)
                 val sameRoundBlocks = round?.let {

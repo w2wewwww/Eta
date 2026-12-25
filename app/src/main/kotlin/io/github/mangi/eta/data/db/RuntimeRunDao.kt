@@ -27,6 +27,8 @@ internal interface RuntimeRunDao : ChunkedTextDao {
     suspend fun restoreInFlightRun(row: RuntimeInFlightRunEntity): RuntimeInFlightRunEntity = row.copy(
         transcriptJson = restoreText("runtime_inflight_runs", row.runId, "transcriptJson", row.transcriptJson),
         contextSnapshotJson = restoreText("runtime_inflight_runs", row.runId, "contextSnapshotJson", row.contextSnapshotJson),
+        recoveryRequestJson = restoreText("runtime_inflight_runs", row.runId, "recoveryRequestJson", row.recoveryRequestJson),
+        pendingInteractionJson = restoreText("runtime_inflight_runs", row.runId, "pendingInteractionJson", row.pendingInteractionJson),
     )
 
     @Query("SELECT run_id, handoff_id, handoff_source, handoff_payload, dismiss_entry_surface, ok, operation, rewrite_target_message_id, created_at FROM runtime_results ORDER BY created_at ASC LIMIT :limit")
@@ -42,8 +44,32 @@ internal interface RuntimeRunDao : ChunkedTextDao {
     @Query("SELECT EXISTS(SELECT 1 FROM runtime_inflight_runs WHERE run_id = :runId)")
     suspend fun hasInFlightRun(runId: String): Boolean
 
+    @Query("UPDATE runtime_inflight_runs SET owner_instance_id = :ownerInstanceId, updated_at = :updatedAt WHERE run_id = :runId AND phase IN ('waiting_for_user', 'resuming')")
+    suspend fun claimInFlightResumeRow(runId: String, ownerInstanceId: String, updatedAt: Long): Int
+
+    @Transaction
+    suspend fun claimInFlightResume(runId: String, ownerInstanceId: String, updatedAt: Long): Boolean =
+        claimInFlightResumeRow(runId, ownerInstanceId, updatedAt) == 1
+
     @Query("UPDATE runtime_inflight_runs SET transcript_json = :transcript WHERE run_id = :runId")
     suspend fun updateTranscriptRow(runId: String, transcript: String)
+
+    @Query("UPDATE runtime_inflight_runs SET recovery_request_json = CASE WHEN :requestJson = '' THEN recovery_request_json ELSE :requestJson END, phase = :phase, pending_interaction_json = :pendingJson, updated_at = :updatedAt WHERE run_id = :runId")
+    suspend fun updateInteractionRow(runId: String, requestJson: String, phase: String, pendingJson: String, updatedAt: Long)
+
+    @Transaction
+    suspend fun updateInteraction(runId: String, requestJson: String, phase: String, pendingJson: String, updatedAt: Long) {
+        if (!hasInFlightRun(runId)) return
+        updateInteractionRow(
+            runId,
+            requestJson.takeIf { it.isNotBlank() }?.let {
+                storeText("runtime_inflight_runs", runId, "recoveryRequestJson", it)
+            }.orEmpty(),
+            phase,
+            storeText("runtime_inflight_runs", runId, "pendingInteractionJson", pendingJson),
+            updatedAt,
+        )
+    }
 
     @Transaction
     suspend fun updateTranscript(runId: String, transcript: String) {
@@ -180,6 +206,30 @@ internal interface RuntimeRunDao : ChunkedTextDao {
     }
 
     @Transaction
+    @Query("SELECT * FROM runtime_inflight_runs WHERE run_id = :runId LIMIT 1")
+    suspend fun inFlightRunRow(runId: String): RuntimeInFlightRunEntity?
+
+    @Transaction
+    suspend fun prepareInFlightResume(
+        runId: String,
+        transcript: String,
+        pendingJson: String,
+        answerEvent: RuntimeInFlightEventEntity?,
+        updatedAt: Long,
+    ): Boolean {
+        if (inFlightRunRow(runId) == null) return false
+        updateTranscriptRow(runId, storeText("runtime_inflight_runs", runId, "transcriptJson", transcript))
+        updateInteractionRow(
+            runId,
+            "",
+            "resuming",
+            storeText("runtime_inflight_runs", runId, "pendingInteractionJson", pendingJson),
+            updatedAt,
+        )
+        answerEvent?.let { insertInFlightEvent(it) }
+        return true
+    }
+
     @Query("SELECT * FROM runtime_inflight_runs ORDER BY created_at ASC")
     suspend fun inFlightRunRows(): List<RuntimeInFlightRunWithEvents>
 
@@ -194,6 +244,8 @@ internal interface RuntimeRunDao : ChunkedTextDao {
         upsertInFlightRunRow(run.copy(
             transcriptJson = storeText("runtime_inflight_runs", run.runId, "transcriptJson", run.transcriptJson),
             contextSnapshotJson = storeText("runtime_inflight_runs", run.runId, "contextSnapshotJson", run.contextSnapshotJson),
+            recoveryRequestJson = storeText("runtime_inflight_runs", run.runId, "recoveryRequestJson", run.recoveryRequestJson),
+            pendingInteractionJson = storeText("runtime_inflight_runs", run.runId, "pendingInteractionJson", run.pendingInteractionJson),
         ))
     }
 

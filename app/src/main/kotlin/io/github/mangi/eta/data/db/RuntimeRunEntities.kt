@@ -93,6 +93,9 @@ internal data class RuntimeArchiveRunWithEvents(
 @Entity(tableName = "runtime_inflight_runs")
 internal data class RuntimeInFlightRunEntity(
     @ColumnInfo(name = "transcript_json", defaultValue = "'[]'") val transcriptJson: String = "[]",
+    @ColumnInfo(name = "recovery_request_json", defaultValue = "''") val recoveryRequestJson: String = "",
+    @ColumnInfo(name = "pending_interaction_json", defaultValue = "''") val pendingInteractionJson: String = "",
+    @ColumnInfo(name = "phase", defaultValue = "'running'") val phase: String = "running",
     @PrimaryKey @ColumnInfo(name = "run_id") val runId: String,
     @ColumnInfo(name = "owner_instance_id") val ownerInstanceId: String,
     @ColumnInfo(name = "context_snapshot_json", defaultValue = "''") val contextSnapshotJson: String = "",

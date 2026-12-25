@@ -50,13 +50,18 @@ internal object ProotCommandBuilder {
         if (command != null) args += "NO_COLOR=1"
         args += shell
         if (command != null) args += listOf("-lc", command)
+        val envIndex = args.indexOf("/usr/bin/env")
+        check(envIndex >= 0) { "Linux guest launcher missing env -i" }
+        val envPrefix = args.take(envIndex + 2).joinToString(" ", transform = ::shellQuote)
+        val envSuffix = args.drop(envIndex + 2).joinToString(" ", transform = ::shellQuote)
+        val guestLaunch = "$envPrefix ${AndroidProxyPolicy.dynamicEnvironmentAssignments()} $envSuffix"
         return "[ -x ${shellQuote(proot)} ] && [ -x ${shellQuote(loader)} ] || " +
             "{ echo ${LinuxLaunchDiagnostics.PROOT_UNAVAILABLE_MARKER} >&2; exit ${LinuxLaunchDiagnostics.LAUNCH_PREREQUISITE_MISSING_EXIT_CODE}; }; " +
             "mkdir -p ${shellQuote(workspace)} ${shellQuote(tempDirectory.absolutePath)} || " +
             "{ echo '${LinuxLaunchDiagnostics.MOUNT_FAILED_PREFIX}${LinuxLaunchDiagnostics.STAGE_PROOT_WORKSPACE}' >&2; " +
             "exit ${LinuxLaunchDiagnostics.LAUNCH_SETUP_FAILED_EXIT_CODE}; }; " +
             "export PROOT_LOADER=${shellQuote(loader)} PROOT_TMP_DIR=${shellQuote(tempDirectory.absolutePath)}; " +
-            "unset LD_PRELOAD; " + args.joinToString(" ", transform = ::shellQuote)
+            "unset LD_PRELOAD; ${AndroidProxyPolicy.discoveryScript()}; " + guestLaunch
     }
     /**
      * 交互式 PTY 控制台优先选用 rootfs 内的 bash，避免 Debian 默认 /bin/sh (dash) 缺少行编辑与历史；

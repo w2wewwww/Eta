@@ -604,6 +604,7 @@ internal class AgentAppState(
             plan.completed.forEach { add(AgentUiHandoffPayload.from(it.result.handoff.payload).conversationId) }
             plan.interrupted.forEach { add(AgentUiHandoffPayload.from(it.handoff.payload).conversationId) }
             plan.reattach.forEach { add(AgentUiHandoffPayload.from(it.handoff.payload).conversationId) }
+            plan.waitingForUser.forEach { add(AgentUiHandoffPayload.from(it.handoff.payload).conversationId) }
             preparingRuns.forEach { add(it.conversationId) }
         }
         withLoadedConversations(recoveringConversationIds) {
@@ -620,7 +621,7 @@ internal class AgentAppState(
             if (
                 plan.completed.isEmpty() &&
                 plan.interrupted.isEmpty() &&
-                plan.reattach.isEmpty() && preparingRuns.isEmpty() && orphanRewrites.isEmpty()
+                plan.reattach.isEmpty() && plan.waitingForUser.isEmpty() && preparingRuns.isEmpty() && orphanRewrites.isEmpty()
             ) {
                 return@withLoadedConversations
             }
@@ -668,6 +669,12 @@ internal class AgentAppState(
                     stateChanged = restoreCheckpointTrace(
                         checkpoint = checkpoint,
                         interrupted = true,
+                    ) || stateChanged
+                }
+                plan.waitingForUser.forEach { checkpoint ->
+                    stateChanged = restoreCheckpointTrace(
+                        checkpoint = checkpoint,
+                        interrupted = false,
                     ) || stateChanged
                 }
                 orphanRewrites.forEach { (conversationId, runId) ->
@@ -2985,6 +2992,7 @@ internal class AgentAppState(
                             content = result.content,
                             notice = notice,
                             detail = result.error.takeIf { notice == SystemNoticeCode.RuntimeFailed },
+                            upstreamError = result.upstreamError,
                             pendingUsage = pendingTurnUsage,
                         )
                         updateConversation(id, state.copy(messages = nextMessages, liveTurnUsage = null))

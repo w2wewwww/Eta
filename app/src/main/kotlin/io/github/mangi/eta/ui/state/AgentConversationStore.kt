@@ -675,7 +675,12 @@ internal object AgentConversationStore {
                 } else {
                     null
                 },
-                resultSummary = detail,
+                resultSummary = buildString {
+                    append(detail.orEmpty())
+                    upstreamError?.takeIf(String::isNotBlank)?.let {
+                        append("\n\n上游原始错误：\n").append(it)
+                    }
+                }.takeIf(String::isNotBlank),
                 contextTokens = contextTokens ?: tokensBefore ?: if (code == SystemNoticeCode.ContextCompaction) null else usage?.contextTokens,
                 inputTokens = usage?.inputTokens,
                 outputTokens = usage?.outputTokens,

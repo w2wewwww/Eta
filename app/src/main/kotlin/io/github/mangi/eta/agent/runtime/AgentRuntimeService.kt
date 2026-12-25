@@ -45,6 +45,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import io.github.mangi.eta.data.model.ProviderAuthModes
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import io.github.mangi.eta.agent.runtime.archive.AgentExternalArchivePayload
 import io.github.mangi.eta.agent.runtime.archive.AgentRunArchiveStore
+import io.github.mangi.eta.agent.runtime.archive.AgentRunCheckpointStore
+import io.github.mangi.eta.agent.runtime.UserQuestionRequest
+import org.json.JSONObject
 import io.github.mangi.eta.agent.runtime.archive.AgentRuntimeResultStore
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeImageTransfer
@@ -135,6 +139,138 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 }
             }
         }
+        // Runtime 自身重启时恢复唯一允许自动继续的 waiting_for_user checkpoint。
+        serviceScope.launch(Dispatchers.IO) { restorePendingQuestionRuns() }
+    }
+
+    private suspend fun restorePendingQuestionRuns() {
+        val checkpoints = AgentRunCheckpointStore.list(this)
+            .filter { it.handoff.source == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE }
+        checkpoints.forEach { checkpoint ->
+            val pending = runCatching { JSONObject(checkpoint.pendingInteractionJson) }.getOrNull()
+                ?: return@forEach
+            val requestJson = pending.optString("request_json")
+            val callId = pending.optString("call_id")
+            val question = runCatching { UserQuestionRequest.parseJson(requestJson) }.getOrNull()
+            if (question == null || callId.isBlank()) return@forEach
+            val conversationId = runCatching {
+                AgentUiHandoffPayload.from(checkpoint.handoff.payload).conversationId
+            }.getOrDefault("")
+            if (checkpoint.phase == "waiting_for_user") {
+                publishQuestionNotification(
+                    runId = checkpoint.runId,
+                    toolCallId = callId,
+                    conversationId = conversationId,
+                    request = question,
+                )
+            } else if (checkpoint.phase == "resuming") {
+                scheduleRecoveredQuestionRun(checkpoint.runId)
+            }
+        }
+    }
+
+    private fun scheduleRecoveredQuestionRun(runId: String) {
+        serviceScope.launch(Dispatchers.IO) {
+            val checkpoint = AgentRunCheckpointStore.list(this@AgentRuntimeService)
+                .firstOrNull { it.runId == runId && it.phase == "resuming" }
+                ?: return@launch
+            val rawRecovery = AgentRunCheckpointStore.decodeRecoveryRequest(checkpoint) ?: return@launch
+            val resolvedConfig = rehydrateRecoveryConfig(rawRecovery.config) ?: run {
+                AndroidAgentLogger.warn("Agent runtime recovery model unavailable: run_id=${runId.take(12)}")
+                return@launch
+            }
+            val request = recoveryToRunRequest(checkpoint, rawRecovery, resolvedConfig)
+            mainHandler.post {
+                if (!destroyed && runs.get(runId) == null) startRun(request)
+            }
+        }
+    }
+
+    private suspend fun rehydrateRecoveryConfig(
+        saved: io.github.mangi.eta.agent.model.provider.AgentModelClient.ModelConfig,
+    ): io.github.mangi.eta.agent.model.provider.AgentModelClient.ModelConfig? {
+        val resolved = if (ProviderAuthModes.isOAuth(saved.authMode)) {
+            RuntimeConfigRepository.oauthRuntimeConfigFor(
+                providerId = saved.providerId,
+                authMode = saved.authMode,
+                modelName = saved.model,
+            )
+        } else if (saved.providerId.isNotBlank()) {
+            RuntimeConfigRepository.runtimeConfigFor(saved.providerId, saved.model)
+        } else {
+            RuntimeConfigRepository.runtimeConfigFor(saved.model)
+        }
+        val current = resolved ?: return null
+        return current.copy(
+            terminalTools = saved.terminalTools,
+            browserTools = saved.browserTools,
+            deviceDirectTools = saved.deviceDirectTools,
+            deviceSensitiveReadTools = saved.deviceSensitiveReadTools,
+            deviceSensitiveActionTools = saved.deviceSensitiveActionTools,
+            subagentTools = saved.subagentTools,
+            thinkingEnabled = saved.thinkingEnabled,
+            reasoningEffort = saved.reasoningEffort,
+            autoCompactionEnabled = saved.autoCompactionEnabled,
+        )
+    }
+
+    private fun recoveryToRunRequest(
+        checkpoint: AgentRunCheckpointStore.Checkpoint,
+        recovery: AgentRunCheckpointStore.RecoveryRequest,
+        config: io.github.mangi.eta.agent.model.provider.AgentModelClient.ModelConfig,
+    ): AgentRuntimeWire.RunRequest {
+        val pending = JSONObject(checkpoint.pendingInteractionJson)
+        val callId = pending.optString("call_id")
+        val answerJson = pending.optString("answer_json")
+        val resumedTranscript = if (
+            answerJson.isNotBlank() && checkpoint.transcript.none {
+                it.role == "tool" && it.toolCallId == callId
+            }
+        ) {
+            checkpoint.transcript + io.github.mangi.eta.agent.model.provider.AgentModelClient.ConversationMessage(
+                role = "tool",
+                content = answerJson,
+                toolCallId = callId,
+                messageId = "tool-${checkpoint.runId}-$callId",
+            )
+        } else {
+            checkpoint.transcript
+        }
+        return AgentRuntimeWire.RunRequest(
+            runId = checkpoint.runId,
+            prompt = recovery.prompt,
+            config = config,
+            images = emptyList(),
+            history = recovery.history,
+            handoff = checkpoint.handoff,
+            modelSessionId = recovery.modelSessionId,
+            operation = recovery.operation,
+            rewriteTargetMessageId = recovery.rewriteTargetMessageId,
+            assistantScreenContext = recovery.assistantScreenContext,
+            resume = true,
+            resumeHistory = recovery.history + resumedTranscript,
+            resumeTranscript = resumedTranscript,
+            restoredPendingInteractionJson = checkpoint.pendingInteractionJson,
+            restoredQuestionToolCallId = callId,
+            restoredQuestionAnswerJson = answerJson,
+            recoveryRequest = true,
+        )
+    }
+
+    private fun publishQuestionNotification(
+        runId: String,
+        toolCallId: String,
+        conversationId: String,
+        request: UserQuestionRequest,
+    ) {
+        AgentExecutionService.publishUserQuestion(
+            context = this,
+            runId = runId,
+            toolCallId = toolCallId,
+            conversationId = conversationId,
+            title = request.title.ifBlank { "需要你的回答" },
+            text = request.questions.firstOrNull()?.prompt.orEmpty().ifBlank { "模型正在等待你的回答" },
+        )
     }
 
     override fun onBind(intent: Intent): IBinder? {
@@ -143,8 +279,17 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != ACTION_KEEP_ALIVE || runs.all().isEmpty()) {
+        if (intent?.action != ACTION_KEEP_ALIVE) {
             stopSelf(startId)
+        } else if (runs.all().isEmpty()) {
+            // onCreate 的恢复协程可能尚未把 waiting_for_user run 重新交给 UI；
+            // 先检查 checkpoint，避免 keep-alive 启动请求把恢复服务立即停掉。
+            serviceScope.launch(Dispatchers.IO) {
+                val hasRecovery = AgentRunCheckpointStore.list(this@AgentRuntimeService).any {
+                    it.phase == "waiting_for_user" || it.phase == "resuming"
+                }
+                if (!hasRecovery) mainHandler.post { if (!destroyed && runs.all().isEmpty()) stopSelf(startId) }
+            }
         }
         return START_NOT_STICKY
     }
@@ -261,6 +406,10 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
 
                 AgentRuntimeWire.MSG_STEER -> {
                     steerRun(msg.data, msg.replyTo)
+                }
+
+                AgentRuntimeWire.MSG_ANSWER_USER_QUESTION -> {
+                    answerUserQuestion(msg.data, msg.replyTo)
                 }
 
                 AgentRuntimeWire.MSG_ACK_RESULT -> {
@@ -420,6 +569,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 resultSink = { result -> sendResultTo(replyTo, result) },
                 beforeTerminalPublish = {
                     clearRunTimeout(request.runId)
+                    AgentRunCheckpointStore.clearPendingInteraction(this, request.runId)
+                    AgentExecutionService.clearUserQuestionsForRun(this, request.runId)
                     runs.finish(request.runId, session)?.releaseIncoming()
                     AgentExecutionService.release("run:${request.runId}")
                     mainHandler.post {
@@ -613,6 +764,18 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 run.hasUsedGuiOverlay = true
                 lastGuiOwnerRunId = run.runId
             }
+        }
+        if (event is AgentEvent.UserQuestionRequested) {
+            val conversationId = run.conversationId
+            val request = runCatching { UserQuestionRequest.parseJson(event.requestJson) }.getOrNull()
+            if (request != null) publishQuestionNotification(
+                runId = run.runId,
+                toolCallId = event.toolCallId,
+                conversationId = conversationId,
+                request = request,
+            )
+        } else if (event is AgentEvent.UserQuestionAnswered) {
+            AgentExecutionService.clearUserQuestion(this, run.runId, event.toolCallId)
         }
         mainHandler.post {
             if (destroyed) return@post
@@ -981,6 +1144,64 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             overlayHost.overlayState = run.overlayState
         }
         sendSteerResponse(runId, replyTo, accepted = true, supplementIndex = event.index)
+    }
+
+    private fun answerUserQuestion(data: Bundle?, replyTo: Messenger?) {
+        if (data == null) {
+            sendUserQuestionAnswerResponse(replyTo, false)
+            return
+        }
+        val (runId, toolCallId, answerJson) = runCatching {
+            AgentRuntimeWire.answerUserQuestionFromBundle(data)
+        }.getOrElse {
+            sendUserQuestionAnswerResponse(replyTo, false)
+            return
+        }
+        val run = runs.get(runId)
+        val accepted = if (run != null) {
+            run.session.answerUserQuestion(toolCallId, answerJson)
+        } else {
+            resumeAnsweredCheckpoint(runId, toolCallId, answerJson)
+        }
+        sendUserQuestionAnswerResponse(replyTo, accepted)
+    }
+
+    private fun resumeAnsweredCheckpoint(runId: String, toolCallId: String, answerJson: String): Boolean {
+        val checkpoint = AgentRunCheckpointStore.list(this)
+            .firstOrNull { it.runId == runId && it.phase == "waiting_for_user" }
+            ?: return false
+        val pending = runCatching { JSONObject(checkpoint.pendingInteractionJson) }.getOrNull() ?: return false
+        if (pending.optString("call_id") != toolCallId) return false
+        val request = runCatching { UserQuestionRequest.parseJson(pending.optString("request_json")) }.getOrNull()
+            ?: return false
+        runCatching { io.github.mangi.eta.agent.runtime.UserQuestionAnswerSet.parse(request, answerJson) }
+            .getOrElse { return false }
+        val prepared = AgentRunCheckpointStore.prepareAnsweredInteraction(
+            context = this,
+            runId = runId,
+            callId = toolCallId,
+            round = pending.optInt("round", 1),
+            requestJson = pending.optString("request_json"),
+            answerJson = answerJson,
+        )
+        if (!prepared) return false
+        val conversationId = runCatching { AgentUiHandoffPayload.from(checkpoint.handoff.payload).conversationId }
+            .getOrDefault("")
+        AgentExecutionService.clearUserQuestion(this, runId, toolCallId)
+        scheduleRecoveredQuestionRun(runId)
+        return true
+    }
+
+    private fun sendUserQuestionAnswerResponse(replyTo: Messenger?, accepted: Boolean) {
+        runCatching {
+            val msg = Message.obtain(null, AgentRuntimeWire.MSG_ANSWER_USER_QUESTION_RESPONSE)
+            msg.data = AgentRuntimeWire.answerUserQuestionResponseBundle("", accepted)
+            replyTo?.send(msg)
+        }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_answer_user_question_response_failed") {
+                "Agent runtime answer user question response failed: type=${throwable.safeLogType()}"
+            }
+        }
     }
 
     private fun sendSteerResponse(

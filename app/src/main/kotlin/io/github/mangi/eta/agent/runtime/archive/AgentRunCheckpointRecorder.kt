@@ -87,7 +87,12 @@ internal class AgentRunCheckpointRecorder private constructor(
             request: AgentRuntimeWire.RunRequest,
             nanoTime: () -> Long = System::nanoTime,
         ): AgentRunCheckpointRecorder? {
-            if (!AgentRunCheckpointStore.start(context, request)) return null
+            val checkpointReady = if (request.resume) {
+                AgentRunCheckpointStore.claimResume(context, request.runId)
+            } else {
+                AgentRunCheckpointStore.start(context, request)
+            }
+            if (!checkpointReady) return null
             return AgentRunCheckpointRecorder(
                 context = context,
                 runId = request.runId,

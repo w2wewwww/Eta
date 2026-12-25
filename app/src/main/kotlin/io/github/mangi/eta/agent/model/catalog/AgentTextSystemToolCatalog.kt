@@ -5,9 +5,46 @@ import org.json.JSONObject
 
 /** 文本输入、等待与系统操作工具 schema。 */
 internal object AgentTextSystemToolCatalog {
+    private fun askUserTool(): JSONObject {
+        val optionProperties = JSONObject()
+            .put("id", JSONObject().put("type", "string").put("maxLength", 64))
+            .put("label", JSONObject().put("type", "string").put("maxLength", 1000))
+            .put("description", JSONObject().put("type", "string").put("maxLength", 1000))
+        val optionSchema = JSONObject()
+            .put("type", "object")
+            .put("additionalProperties", false)
+            .put("properties", optionProperties)
+            .put("required", JSONArray().put("id").put("label").put("description"))
+        val questionProperties = JSONObject()
+            .put("id", JSONObject().put("type", "string").put("maxLength", 64))
+            .put("header", JSONObject().put("type", "string").put("maxLength", 80))
+            .put("prompt", JSONObject().put("type", "string").put("maxLength", 1000))
+            .put("options", JSONObject().put("type", "array").put("minItems", 1).put("maxItems", 6).put("items", optionSchema))
+            .put("multi_select", JSONObject().put("type", "boolean"))
+            .put("allow_other", JSONObject().put("type", "boolean"))
+            .put("required", JSONObject().put("type", "boolean"))
+        val questionSchema = JSONObject()
+            .put("type", "object")
+            .put("additionalProperties", false)
+            .put("properties", questionProperties)
+            .put("required", JSONArray().put("id").put("header").put("prompt").put("options").put("multi_select").put("allow_other").put("required"))
+        val parameters = JSONObject()
+            .put("type", "object")
+            .put("additionalProperties", false)
+            .put("properties", JSONObject()
+                .put("title", JSONObject().put("type", "string").put("maxLength", 200))
+                .put("questions", JSONObject().put("type", "array").put("minItems", 1).put("maxItems", 4).put("items", questionSchema)))
+            .put("required", JSONArray().put("title").put("questions"))
+        return AgentToolSchema.function(
+            name = "ask_user",
+            description = "向用户提出一组需要回答的问题。每次最多 4 个问题；每题提供选项、说明、单选或多选设置，并可允许用户输入其他答案。调用后等待用户完成整组回答。",
+            parameters = parameters,
+        )
+    }
+
     fun appendTo(tools: JSONArray) {
-        tools
-            .put(
+        tools.put(askUserTool())
+        tools.put(
                 AgentToolSchema.function(
                     name = "type_text",
                     description = "向输入框写入文本，结果会读回校验。默认 mode=replace 把整个输入框替换为 text，text 为空即清空；" +

@@ -36,6 +36,7 @@ import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.provider.CustomBodyFilter
 import io.github.mangi.eta.agent.model.provider.ProviderUrls
+import io.github.mangi.eta.agent.model.provider.ProviderModelAvailabilityTester
 import io.github.mangi.eta.data.model.ApiProtocol
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
@@ -245,6 +246,9 @@ private fun ProviderModelEditContent(
         mutableStateOf(initialModel.customBody.isNotEmpty())
     }
     var isSaving by remember { mutableStateOf(false) }
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testRawResponse by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val modelIdForEfforts = modelIdState.text.toString().trim().lowercase()
@@ -367,6 +371,29 @@ private fun ProviderModelEditContent(
         },
         customBody = (customBodyParsed as? CustomBodyFilter.ParseResult.Valid)?.entries ?: initialModel.customBody,
     )
+
+    val onTestModel: () -> Unit = {
+        if (!isSaving && !isTesting && canSave) {
+            scope.launch {
+                isTesting = true
+                testResult = null
+                testRawResponse = null
+                try {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        ProviderModelAvailabilityTester.test(provider, buildUpdatedModel())
+                    }
+                    testResult = (result.httpStatus?.let { "HTTP $it：" }.orEmpty()) + result.summary
+                    testRawResponse = result.rawResponse.takeIf(String::isNotBlank)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (throwable: Throwable) {
+                    testResult = throwable.message ?: throwable.javaClass.simpleName
+                } finally {
+                    isTesting = false
+                }
+            }
+        }
+    }
 
     val onSave: () -> Unit = {
         if (canSave) {
@@ -561,6 +588,20 @@ private fun ProviderModelEditContent(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    BasicComponent(
+                        title = if (isTesting) "正在测试模型…" else "测试此模型可用性",
+                        summary = testResult ?: "发送一次无工具的最小推理请求，验证当前模型配置。",
+                        enabled = canSave && !isTesting,
+                        onClick = onTestModel,
+                    )
+                    testRawResponse?.let { raw ->
+                        Text(
+                            text = "上游原始错误：\\n$raw",
+                            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
+                            color = StatusError,
+                            softWrap = true,
+                        )
+                    }
                 }
             }
             val basicFootnoteError = when {

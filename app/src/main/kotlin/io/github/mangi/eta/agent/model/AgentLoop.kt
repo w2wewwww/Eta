@@ -367,6 +367,9 @@ internal class AgentLoop(
                 lastBalancedMessageEnd = messages.size
             }
             appendMessage(assistantMessage.copy(messageId = "assistant-$operationId-$round"))
+            // ask_user 会在工具执行前阻塞；先把完整 assistant tool call 写入 checkpoint，
+            // 进程被杀后才能以 assistant call + user tool result 的顺序恢复。
+            publishTranscript()
             if (assistantMessage.textContent.isNotBlank() || lastTextBlockChars > 0) {
                 hasAssistantTextInSegment = true
             }

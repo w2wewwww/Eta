@@ -46,6 +46,12 @@ internal class AgentRuntimeClient(
         data object Unavailable : SteerOutcome
     }
 
+    sealed interface UserQuestionAnswerOutcome {
+        data object Accepted : UserQuestionAnswerOutcome
+        data object Rejected : UserQuestionAnswerOutcome
+        data object Unavailable : UserQuestionAnswerOutcome
+    }
+
     sealed interface ActiveRunQuery {
         data class Known(val runId: String?) : ActiveRunQuery
         data object Unavailable : ActiveRunQuery
@@ -217,6 +223,41 @@ internal class AgentRuntimeClient(
             SteerOutcome.Unavailable
         } finally {
             runCatching { lease.binder.unlinkToDeath(deathRecipient, 0) }
+            lease.close()
+        }
+    }
+
+    fun answerUserQuestion(runId: String, toolCallId: String, answerJson: String): UserQuestionAnswerOutcome {
+        if (runId.isBlank() || toolCallId.isBlank() || answerJson.isBlank()) return UserQuestionAnswerOutcome.Rejected
+        val latch = CountDownLatch(1)
+        val accepted = AtomicReference<Boolean?>(null)
+        val clientMessenger = Messenger(object : Handler(Looper.getMainLooper()) {
+            override fun handleMessage(msg: Message) {
+                if (msg.what != AgentRuntimeWire.MSG_ANSWER_USER_QUESTION_RESPONSE) return
+                accepted.set(AgentRuntimeWire.answerUserQuestionAccepted(msg.data ?: Bundle()))
+                latch.countDown()
+            }
+        })
+        val lease = acquireLease() ?: return UserQuestionAnswerOutcome.Unavailable
+        return try {
+            val msg = Message.obtain(null, AgentRuntimeWire.MSG_ANSWER_USER_QUESTION)
+            msg.replyTo = clientMessenger
+            msg.data = AgentRuntimeWire.answerUserQuestionBundle(runId, toolCallId, answerJson)
+            lease.messenger.send(msg)
+            if (!latch.await(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                UserQuestionAnswerOutcome.Unavailable
+            } else if (accepted.get() == true) {
+                UserQuestionAnswerOutcome.Accepted
+            } else {
+                UserQuestionAnswerOutcome.Rejected
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            UserQuestionAnswerOutcome.Unavailable
+        } catch (throwable: Throwable) {
+            logger.warn("Agent runtime answer user question failed: type=${throwable.safeLogType()}")
+            UserQuestionAnswerOutcome.Unavailable
+        } finally {
             lease.close()
         }
     }

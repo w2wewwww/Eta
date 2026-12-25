@@ -87,6 +87,7 @@ internal sealed interface AgentEvent {
         val maxAttempts: Int,
         val delayMs: Int,
         val reasonCode: String,
+        val upstreamError: String = "",
     ) : AgentEvent {
         val displayMessage: String
             get() = "模型请求暂时中断，${delayMs / 1000} 秒后重试（$attempt/$maxAttempts）；此前工具结果已保留。"
@@ -171,6 +172,24 @@ internal sealed interface AgentEvent {
             "usage_received round=$round, kind=${(usage.requestKind ?: AgentTokenUsage.REQUEST_KIND_CHAT).toSafeLogToken()}, " +
                 "ctx=${usage.contextTokens}, in=${usage.inputTokens}, out=${usage.outputTokens}, " +
                 "reasoning=${usage.reasoningTokens}, cache=${usage.cachedTokens}, cache_write=${usage.cacheWriteTokens}"
+    }
+
+    data class UserQuestionRequested(
+        val round: Int,
+        val toolCallId: String,
+        val requestJson: String,
+    ) : AgentEvent {
+        override fun toLogLine(): String =
+            "user_question_requested round=$round, call_id=${toolCallId.toSafeLogToken()}, request_chars=${requestJson.length}"
+    }
+
+    data class UserQuestionAnswered(
+        val round: Int,
+        val toolCallId: String,
+        val answerJson: String,
+    ) : AgentEvent {
+        override fun toLogLine(): String =
+            "user_question_answered round=$round, call_id=${toolCallId.toSafeLogToken()}, answer_chars=${answerJson.length}"
     }
 
     data class UserSupplementReceived(

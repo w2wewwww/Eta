@@ -133,6 +133,9 @@ internal object AgentModelClient {
         operationId: String = sessionId,
         initialUserMessageId: String = "user-$operationId",
         initialSupplementIndex: Int = 0,
+        /** Runtime continuation 已把原始用户轮次和已有工具批次放入 history；不再追加空 prompt。 */
+        resume: Boolean = false,
+        initialTranscript: List<ConversationMessage> = emptyList(),
         roleplayContext: RoleplayRunContext? = null,
         rewriteReply: Boolean = false,
         assistantScreenContext: String = "",
@@ -191,7 +194,7 @@ internal object AgentModelClient {
                     .getOrNull()
                     ?.let(::add)
             }
-            add(AgentMessage.user(prompt, images))
+            if (!resume) add(AgentMessage.user(prompt, images))
         }.toMutableList()
         if (rewriteReply) {
             messages[messages.lastIndex] = AgentMessage.userText(
@@ -199,7 +202,7 @@ internal object AgentModelClient {
                     "这不是重新执行任务；不得调用任何工具、重读设备、更新记忆或编造缺失证据。只输出替代正文。\n" +
                     "<reply_to_rewrite>\n$prompt\n</reply_to_rewrite>",
             )
-        } else if (!compactOnly) {
+        } else if (!compactOnly && !resume) {
             val initialUser = messages.last() as AgentMessage.User
             messages[messages.lastIndex] = AssistantScreenContextProjection.attach(
                 initialUser.copy(
@@ -210,7 +213,9 @@ internal object AgentModelClient {
             )
         }
         if (compactOnly) messages.removeAt(messages.lastIndex)
-        val transcript = mutableListOf<AgentMessage>()
+        val transcript = initialTranscript.mapNotNull { item ->
+            runCatching { AgentConversationCodec.toAgentMessage(item) }.getOrNull()
+        }.toMutableList()
         val systemCount = initialSystemMessages.size
         onEvent(
             AgentEvent.RunStarted(

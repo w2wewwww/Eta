@@ -12,6 +12,7 @@ internal object AgentRunRecoveryCoordinator {
     data class Plan(
         val completed: List<Completed>,
         val reattach: List<AgentRunCheckpointStore.Checkpoint>,
+        val waitingForUser: List<AgentRunCheckpointStore.Checkpoint>,
         val interrupted: List<AgentRunCheckpointStore.Checkpoint>,
     )
 
@@ -38,12 +39,17 @@ internal object AgentRunRecoveryCoordinator {
             .filterNot { it.runId in locallyObservedRunIds || it.runId in completedRunIds }
             .sortedBy { it.createdAt }
         val active = if (activeStateKnown) unresolved.filter { it.runId in activeRunIds } else emptyList()
+        val waitingForUser = unresolved.filter {
+            it.phase in setOf("waiting_for_user", "resuming") && it.runId !in activeRunIds
+        }
+        val resumableUnresolved = unresolved.filterNot { it in waitingForUser }
 
         return Plan(
             completed = completed,
             reattach = active,
+            waitingForUser = waitingForUser,
             interrupted = if (activeStateKnown && terminalStateKnown) {
-                unresolved.filterNot { it.runId in activeRunIds }
+                resumableUnresolved.filterNot { it.runId in activeRunIds }
             } else {
                 emptyList()
             },

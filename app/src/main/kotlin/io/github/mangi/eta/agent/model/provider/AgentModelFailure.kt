@@ -23,7 +23,40 @@ internal class AgentModelFailure(
     val rateLimited: Boolean = false,
     /** Optional wire repair must never override an authentication, quota, or overflow verdict. */
     val allowsParameterRecovery: Boolean = false,
+    /** 受控保存的上游响应正文；不并入本地摘要或日志。 */
+    val rawResponse: String? = null,
+    val httpStatus: Int? = null,
 ) : IllegalStateException(message, cause) {
+    val upstreamRawResponse: String?
+        get() = rawResponse ?: (cause as? AgentModelFailure)?.upstreamRawResponse
+
+    val upstreamHttpStatus: Int?
+        get() = httpStatus ?: (cause as? AgentModelFailure)?.upstreamHttpStatus
+
+    fun displayMessageWithUpstream(): String = buildString {
+        append(message.orEmpty())
+        val raw = upstreamRawResponse?.trim().orEmpty()
+        if (raw.isNotEmpty()) {
+            append("\\n\\n上游原始错误")
+            upstreamHttpStatus?.let { append("（HTTP ").append(it).append('）') }
+            append("：\\n").append(raw)
+        }
+    }
+
+    fun withUpstreamResponse(raw: String, status: Int? = null): AgentModelFailure = AgentModelFailure(
+        code = code,
+        retryable = retryable,
+        message = message.orEmpty(),
+        cause = cause,
+        retryAfterMs = retryAfterMs,
+        retryLimit = retryLimit,
+        parameterProbe = parameterProbe,
+        rateLimited = rateLimited,
+        allowsParameterRecovery = allowsParameterRecovery,
+        rawResponse = raw.take(MAX_RAW_RESPONSE_CHARS),
+        httpStatus = status ?: httpStatus,
+    )
+
     fun withRetryHints(hints: AgentModelRetryHints.Hints): AgentModelFailure {
         if (hints.retryAfterMs == null && hints.shouldRetry == null) return this
         return AgentModelFailure(
@@ -36,6 +69,8 @@ internal class AgentModelFailure(
             parameterProbe = parameterProbe,
             rateLimited = rateLimited,
             allowsParameterRecovery = allowsParameterRecovery && hints.shouldRetry != false,
+            rawResponse = rawResponse,
+            httpStatus = httpStatus,
         )
     }
 
@@ -113,6 +148,8 @@ internal class AgentModelFailure(
         private val explicitParameterCodes = setOf(
             "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_type", "invalid_json", "model_not_found",
         )
+        private const val MAX_RAW_RESPONSE_CHARS = 16_384
+
         private val explicitParameterMessagePattern = Regex(
             "unsupported|unrecognized|unknown parameter|invalid (?:parameter|value|type|json)|" +
                 "not supported|does not support|model.*not found|must be|expected|not allowed",
@@ -127,8 +164,8 @@ internal class AgentModelFailure(
         ): AgentModelFailure {
             val error = parseError(body)
             val headerHints = headers?.let { AgentModelRetryHints.fromHeaders(it) }
-            authenticationFailure(error)?.let { return it }
-            if (isContextOverflow(error, status)) return contextOverflow()
+            authenticationFailure(error)?.let { return it.withUpstream(body, status) }
+            if (isContextOverflow(error, status)) return contextOverflow().withUpstream(body, status)
             val permanent = isPermanent(error, body)
             val rateLimited = status == 429 || hasRateLimitSignal(error)
             val transient = status in transientStatus || (status == 400 && isTransient(error))
@@ -166,12 +203,15 @@ internal class AgentModelFailure(
                 parameterProbe = parameterProbe,
                 rateLimited = rateLimited,
                 allowsParameterRecovery = status == 400 && !permanent && !rateLimited && headerHints?.shouldRetry != false,
+                rawResponse = body.take(MAX_RAW_RESPONSE_CHARS),
+                httpStatus = status,
             )
         }
 
         fun stream(error: JSONObject, message: String): AgentModelFailure {
-            authenticationFailure(error)?.let { return it }
-            if (isContextOverflow(error)) return contextOverflow()
+            val raw = error.toString().take(MAX_RAW_RESPONSE_CHARS)
+            authenticationFailure(error)?.let { return it.withUpstreamResponse(raw) }
+            if (isContextOverflow(error)) return contextOverflow().withUpstreamResponse(raw)
             val permanent = isPermanent(error, error.optString("message"))
             val transient = isTransient(error)
             val parameterProbe = !transient && !permanent && isUnspecifiedParameterError(error)
@@ -182,6 +222,7 @@ internal class AgentModelFailure(
                 retryAfterMs = AgentModelRetryHints.fromError(error).retryAfterMs,
                 parameterProbe = parameterProbe,
                 rateLimited = hasRateLimitSignal(error),
+                rawResponse = error.toString().take(MAX_RAW_RESPONSE_CHARS),
             )
         }
 
@@ -192,9 +233,25 @@ internal class AgentModelFailure(
             message = cause.message.orEmpty(),
             cause = cause,
             retryAfterMs = cause.retryAfterMs,
+            rawResponse = cause.upstreamRawResponse,
+            httpStatus = cause.upstreamHttpStatus,
         )
 
         fun incompleteStream(message: String) = AgentModelFailure("STREAM_INCOMPLETE", true, message)
+
+        private fun AgentModelFailure.withUpstream(body: String, status: Int): AgentModelFailure = AgentModelFailure(
+            code = code,
+            retryable = retryable,
+            message = message.orEmpty(),
+            cause = cause,
+            retryAfterMs = retryAfterMs,
+            retryLimit = retryLimit,
+            parameterProbe = parameterProbe,
+            rateLimited = rateLimited,
+            allowsParameterRecovery = allowsParameterRecovery,
+            rawResponse = body.take(MAX_RAW_RESPONSE_CHARS),
+            httpStatus = status,
+        )
 
         fun transport(failure: Exception): AgentModelFailure? = when (failure) {
             is AgentModelFailure -> failure

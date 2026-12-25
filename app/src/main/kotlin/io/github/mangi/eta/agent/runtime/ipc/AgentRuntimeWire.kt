@@ -108,6 +108,11 @@ internal object AgentRuntimeWire {
     /** service -> client：返回 steering 是否已被当前活跃 run 接纳及分配的补充序号。 */
     const val MSG_STEER_RESPONSE = 19
 
+    /** client -> service：提交 ask_user 工具卡片的整组答案。 */
+    const val MSG_ANSWER_USER_QUESTION = 21
+    /** service -> client：返回 ask_user 答案是否被接收。 */
+    const val MSG_ANSWER_USER_QUESTION_RESPONSE = 22
+
     /** client -> service：单独取消当前活跃 run 中的某一个子智能体实例，不中断父运行或兄弟实例。 */
     const val MSG_CANCEL_SUBAGENT = 20
 
@@ -182,6 +187,7 @@ internal object AgentRuntimeWire {
     private const val KEY_CONTENT = "content"
     private const val KEY_REASONING_CONTENT = "reasoning_content"
     private const val KEY_ERROR = "error"
+    private const val KEY_UPSTREAM_ERROR = "upstream_error"
     private const val KEY_RESULT = "result"
     private const val KEY_TRANSCRIPT_JSON = "transcript_json"
     private const val KEY_HANDOFF = "handoff"
@@ -193,6 +199,7 @@ internal object AgentRuntimeWire {
     private const val KEY_CREATED_AT = "created_at"
     private const val KEY_RESULTS = "results"
     private const val KEY_STEER_TEXT = "steer_text"
+    private const val KEY_ANSWER_JSON = "answer_json"
     private const val KEY_SUPPLEMENT_INDEX = "supplement_index"
     private const val KEY_SUBAGENT_ID = "subagent_id"
     private const val MAX_RESULT_CONTENT_CHARS = 64_000
@@ -215,6 +222,16 @@ internal object AgentRuntimeWire {
         val operation: String = OP_CHAT,
         val rewriteTargetMessageId: String? = null,
         val assistantScreenContext: String = "",
+        /** Runtime 进程重启后继续已有 provider context 的内部恢复载荷，不由外部入口填写。 */
+        val resume: Boolean = false,
+        /** 恢复时送入模型的完整闭合历史：原始会话历史 + 初始用户轮次 + assistant/tool 批次。 */
+        val resumeHistory: List<AgentModelClient.ConversationMessage> = emptyList(),
+        /** 恢复后本次新执行需要继续落盘的尾部 transcript，不包含原始会话历史。 */
+        val resumeTranscript: List<AgentModelClient.ConversationMessage> = emptyList(),
+        val restoredPendingInteractionJson: String = "",
+        val restoredQuestionToolCallId: String = "",
+        val restoredQuestionAnswerJson: String = "",
+        val recoveryRequest: Boolean = false,
     ) {
         // 旧入口沿用会话 handoff；无持久会话的入口以首个 run 为会话起点。
         val effectiveModelSessionId: String
@@ -287,6 +304,7 @@ internal object AgentRuntimeWire {
         val ok: Boolean,
         val content: String,
         val error: String? = null,
+        val upstreamError: String? = null,
         val reasoningContent: String = "",
         val transcript: List<AgentModelClient.ConversationMessage> = emptyList(),
         val contextSnapshot: AgentContextSnapshot? = null,
@@ -734,6 +752,7 @@ internal object AgentRuntimeWire {
             ),
         )
         putString(KEY_ERROR, error?.boundedText(MAX_DRAIN_CONTENT_CHARS))
+        putString(KEY_UPSTREAM_ERROR, upstreamError?.boundedText(MAX_DRAIN_CONTENT_CHARS))
         putString(
             KEY_TRANSCRIPT_JSON,
             if (compactForDrain) {
@@ -754,6 +773,7 @@ internal object AgentRuntimeWire {
             ok = bundle.getBoolean(KEY_OK),
             content = bundle.getString(KEY_CONTENT).orEmpty(),
             error = bundle.getString(KEY_ERROR),
+            upstreamError = bundle.getString(KEY_UPSTREAM_ERROR),
             reasoningContent = bundle.getString(KEY_REASONING_CONTENT).orEmpty(),
             transcript = AgentConversationCodec.decodeTranscript(bundle.getString(KEY_TRANSCRIPT_JSON)),
         )
@@ -842,6 +862,25 @@ internal object AgentRuntimeWire {
 
     fun steerSupplementIndexFromBundle(bundle: Bundle): Int = bundle.getInt(KEY_SUPPLEMENT_INDEX)
 
+    fun answerUserQuestionBundle(runId: String, toolCallId: String, answerJson: String): Bundle = Bundle().apply {
+        putString(KEY_RUN_ID, runId.take(128))
+        putString(KEY_TOOL_CALL_ID, toolCallId.take(128))
+        AgentWireText.put(this, KEY_ANSWER_JSON, answerJson, null)
+    }
+
+    fun answerUserQuestionFromBundle(bundle: Bundle): Triple<String, String, String> = Triple(
+        bundle.getString(KEY_RUN_ID).orEmpty().take(128),
+        bundle.getString(KEY_TOOL_CALL_ID).orEmpty().take(128),
+        AgentWireText.read(bundle, KEY_ANSWER_JSON).orEmpty(),
+    )
+
+    fun answerUserQuestionResponseBundle(runId: String, accepted: Boolean): Bundle = Bundle().apply {
+        putString(KEY_RUN_ID, runId)
+        putBoolean(KEY_OK, accepted)
+    }
+
+    fun answerUserQuestionAccepted(bundle: Bundle): Boolean = bundle.getBoolean(KEY_OK)
+
     fun cancelSubagentBundle(
         runId: String,
         toolCallId: String,
@@ -925,6 +964,7 @@ internal object AgentRuntimeWire {
                 putInt("max_attempts", event.maxAttempts)
                 putInt("delay_ms", event.delayMs)
                 putString("reason_code", event.reasonCode)
+                putString("upstream_error", event.upstreamError.take(MAX_DRAIN_CONTENT_CHARS))
             }
 
             is AgentEvent.ProviderRequestStarted -> {
@@ -984,6 +1024,20 @@ internal object AgentRuntimeWire {
                 putString(KEY_TYPE, "usage_received")
                 putInt("round", event.round)
                 putTokenUsage(event.usage)
+            }
+
+            is AgentEvent.UserQuestionRequested -> {
+                putString(KEY_TYPE, "user_question_requested")
+                putInt("round", event.round)
+                putString(KEY_TOOL_CALL_ID, event.toolCallId)
+                putString("request_json", event.requestJson.take(MAX_DRAIN_CONTENT_CHARS))
+            }
+
+            is AgentEvent.UserQuestionAnswered -> {
+                putString(KEY_TYPE, "user_question_answered")
+                putInt("round", event.round)
+                putString(KEY_TOOL_CALL_ID, event.toolCallId)
+                putString("answer_json", event.answerJson.take(MAX_DRAIN_CONTENT_CHARS))
             }
 
             is AgentEvent.UserSupplementReceived -> {
@@ -1117,6 +1171,7 @@ internal object AgentRuntimeWire {
             maxAttempts = bundle.getInt("max_attempts", 8),
             delayMs = bundle.getInt("delay_ms", 2_000),
             reasonCode = bundle.getString("reason_code").orEmpty(),
+            upstreamError = bundle.getString("upstream_error").orEmpty(),
         )
 
         "provider_request_started" -> AgentEvent.ProviderRequestStarted(
@@ -1173,6 +1228,18 @@ internal object AgentRuntimeWire {
         "usage_received" -> AgentEvent.UsageReceived(
             round = bundle.getInt("round"),
             usage = bundle.getTokenUsage(),
+        )
+
+        "user_question_requested" -> AgentEvent.UserQuestionRequested(
+            round = bundle.getInt("round"),
+            toolCallId = bundle.getString(KEY_TOOL_CALL_ID).orEmpty(),
+            requestJson = bundle.getString("request_json").orEmpty(),
+        )
+
+        "user_question_answered" -> AgentEvent.UserQuestionAnswered(
+            round = bundle.getInt("round"),
+            toolCallId = bundle.getString(KEY_TOOL_CALL_ID).orEmpty(),
+            answerJson = bundle.getString("answer_json").orEmpty(),
         )
 
         "user_supplement_received" -> AgentEvent.UserSupplementReceived(

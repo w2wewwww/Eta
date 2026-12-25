@@ -51,6 +51,8 @@ internal class AgentModelRetry(
                 val classified = AgentModelFailure.transport(failure) ?: throw failure
                 if (hostedToolStarted) throw AgentModelFailure(
                     classified.code, false, classified.message.orEmpty(), classified,
+                    rawResponse = classified.upstreamRawResponse,
+                    httpStatus = classified.upstreamHttpStatus,
                 )
                 if (!classified.retryable) throw classified
                 val retryLimit = maxRetries.coerceAtLeast(0)
@@ -69,12 +71,23 @@ internal class AgentModelRetry(
                         classified.code, false,
                         "${classified.message} 已重试 $attempts 次仍未恢复，已保留此前完成的工具结果。",
                         classified,
+                        rawResponse = classified.upstreamRawResponse,
+                        httpStatus = classified.upstreamHttpStatus,
                     )
                 }
                 retries += 1
                 if (failureLimit != null) limitedRetries[limitKey] = limitedCount + 1
                 val delayMs = retryDelay(classified, retries, limitedCount + 1)
-                onEvent(AgentEvent.ModelRetryScheduled(round, retries, effectiveRetryLimit, delayMs.toInt(), classified.code))
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = retries,
+                        maxAttempts = effectiveRetryLimit,
+                        delayMs = delayMs.toInt(),
+                        reasonCode = classified.code,
+                        upstreamError = classified.upstreamRawResponse.orEmpty(),
+                    )
+                )
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
                 // Failed attempts remain visible, but only successful reasoning enters model history.

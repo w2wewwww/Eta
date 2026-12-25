@@ -111,6 +111,7 @@ internal object AgentPendingResultRecovery {
                     id = resultId,
                     code = SystemNoticeCode.RuntimeFailed,
                     detail = result.error,
+                    upstreamError = result.upstreamError,
                     usage = preservedUsage,
                 )
             }

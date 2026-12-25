@@ -42,12 +42,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -81,6 +84,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.ImageGenToolCatalog
+import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeClient
+import io.github.mangi.eta.agent.runtime.UserQuestionAnswer
+import io.github.mangi.eta.agent.runtime.UserQuestionAnswerSet
+import io.github.mangi.eta.agent.runtime.UserQuestionRequest
+import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
@@ -100,10 +108,12 @@ import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolSummaryMessageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
+import io.github.mangi.eta.ui.model.UserQuestionMessageUi
 import io.github.mangi.eta.ui.components.SpeechReadAloudButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RichTooltip
@@ -285,6 +295,7 @@ internal fun ChatMessageItem(
     onEditGeneratedImage: ((String) -> Unit)? = null,
 ) {
     when (message) {
+        is UserQuestionMessageUi -> UserQuestionCard(message = message, modifier = modifier)
         is UserMessageUi -> UserMessageBubble(
             message = message,
             assistantOverlay = assistantOverlay,
@@ -333,6 +344,10 @@ internal fun ChatMessageItem(
                             append("\n\n")
                             append(detail)
                         }
+                        message.upstreamError?.takeIf(String::isNotBlank)?.let { raw ->
+                            append("\n\n上游原始错误：\n")
+                            append(raw)
+                        }
                     },
                     renderMarkdown = false,
                 ),
@@ -378,6 +393,138 @@ internal fun ChatMessageItem(
         }
         is ToolSummaryMessageUi -> ToolSummaryInline(message = message, modifier = modifier, compact = compact)
         is SuggestionChipsMessageUi -> SuggestionChipsRow(message = message, onSuggestionClick = onSuggestionClick, modifier = modifier)
+    }
+}
+
+
+@Composable
+private fun UserQuestionCard(
+    message: UserQuestionMessageUi,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var answers by remember(message.id) { mutableStateOf(message.answers) }
+    var otherText by remember(message.id) {
+        mutableStateOf(message.answers.values.associate { it.questionId to it.freeText })
+    }
+    var submitted by remember(message.id) { mutableStateOf(message.submitted) }
+    var submitting by remember(message.id) { mutableStateOf(false) }
+    var error by remember(message.id) { mutableStateOf<String?>(null) }
+
+    fun answerFor(questionId: String): UserQuestionAnswer =
+        answers[questionId] ?: UserQuestionAnswer(questionId, emptyList(), otherText[questionId].orEmpty())
+
+    val canSubmit = !submitted && !submitting && message.request.questions.all { question ->
+        val answer = answerFor(question.id)
+        !question.required || answer.selectedOptionIds.isNotEmpty() || answer.freeText.isNotBlank()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(message.request.title, style = MiuixTheme.textStyles.title4)
+        message.request.questions.forEach { question ->
+            val current = answerFor(question.id)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = question.header.ifBlank { question.prompt },
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                if (question.header.isNotBlank()) {
+                    Text(question.prompt, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+                question.options.forEach { option ->
+                    val selected = option.id in current.selectedOptionIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(enabled = !submitted && !submitting) {
+                                val next = if (question.multiSelect) {
+                                    if (selected) current.selectedOptionIds - option.id else current.selectedOptionIds + option.id
+                                } else listOf(option.id)
+                                answers = answers + (question.id to current.copy(selectedOptionIds = next))
+                                error = null
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (selected) "●" else "○", color = MiuixTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(option.label, style = MiuixTheme.textStyles.body2)
+                            if (option.description.isNotBlank()) {
+                                Text(option.description, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    }
+                }
+                if (question.allowOther) {
+                    BasicTextField(
+                        value = current.freeText,
+                        onValueChange = { value ->
+                            val bounded = value.take(UserQuestionRequest.MAX_FREE_TEXT)
+                            otherText = otherText + (question.id to bounded)
+                            answers = answers + (question.id to current.copy(freeText = bounded))
+                            error = null
+                        },
+                        enabled = !submitted && !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        decorationBox = { inner ->
+                            if (current.freeText.isBlank()) {
+                                Text("其他（可选）", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                            inner()
+                        },
+                    )
+                }
+            }
+        }
+        error?.let { Text(it, color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.footnote2) }
+        if (submitted) {
+            Text("已提交，正在继续…", color = MiuixTheme.colorScheme.primary, style = MiuixTheme.textStyles.footnote1)
+        } else {
+            Text(
+                text = if (submitting) "正在提交…" else "提交回答",
+                color = if (canSubmit) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = canSubmit) {
+                        submitting = true
+                        error = null
+                        val payload = UserQuestionAnswerSet(answers.values.toList()).toJson()
+                        scope.launch {
+                            val outcome = withContext(Dispatchers.IO) {
+                                AgentRuntimeClient(context, AndroidAgentLogger).answerUserQuestion(
+                                    message.runId,
+                                    message.toolCallId,
+                                    payload,
+                                )
+                            }
+                            when (outcome) {
+                                AgentRuntimeClient.UserQuestionAnswerOutcome.Accepted -> submitted = true
+                                AgentRuntimeClient.UserQuestionAnswerOutcome.Rejected -> error = "回答未被当前运行接收，请重试。"
+                                AgentRuntimeClient.UserQuestionAnswerOutcome.Unavailable -> error = "Agent Runtime 暂时不可用。"
+                            }
+                            submitting = false
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MiuixTheme.textStyles.body2,
+            )
+        }
     }
 }
 

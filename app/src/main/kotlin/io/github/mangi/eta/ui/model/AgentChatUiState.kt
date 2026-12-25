@@ -3,6 +3,8 @@ package io.github.mangi.eta.ui.model
 import androidx.compose.runtime.Immutable
 import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.runtime.UserQuestionAnswer
+import io.github.mangi.eta.agent.runtime.UserQuestionRequest
 import io.github.mangi.eta.agent.roleplay.RoleplayBinding
 import io.github.mangi.eta.agent.roleplay.RoleplayMessageState
 import io.github.mangi.eta.data.model.ReasoningEffort
@@ -117,6 +119,7 @@ data class SystemNoticeMessageUi(
     override val id: String,
     val code: SystemNoticeCode,
     val detail: String? = null,
+    val upstreamError: String? = null,
     val contextTokens: Int? = null,
     /** 仅运行期存在的进行中标记，不随消息持久化；恢复的历史通知始终视为已结束。 */
     val running: Boolean = false,
@@ -166,6 +169,17 @@ data class TokenUsageUi(
             (ttftMs != null && (ttftSteps ?: 1) > 0) ||
             (decodeMs != null && decodeMs > 0L && (decodeTokens ?: outputTokens ?: 0) > 0)
 }
+
+@Immutable
+internal data class UserQuestionMessageUi(
+    override val id: String,
+    val runId: String,
+    val toolCallId: String,
+    val request: UserQuestionRequest,
+    val answers: Map<String, UserQuestionAnswer> = emptyMap(),
+    val submitted: Boolean = false,
+    val error: String? = null,
+) : AgentChatMessageUi
 
 @Immutable
 data class ThinkingMessageUi(

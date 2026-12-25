@@ -48,6 +48,14 @@ internal class AgentRuntimeSession(
     private var state = State.RUNNING
     private val replayEvents = mutableListOf<AgentEvent>()
     private val subscribers = mutableListOf<Subscriber>()
+    @Volatile private var userQuestionAnswerHandler: ((String, String) -> Boolean)? = null
+
+    fun setUserQuestionAnswerHandler(handler: ((String, String) -> Boolean)?) {
+        userQuestionAnswerHandler = handler
+    }
+
+    fun answerUserQuestion(toolCallId: String, answerJson: String): Boolean =
+        userQuestionAnswerHandler?.invoke(toolCallId, answerJson) == true
 
     private data class Subscriber(
         val eventSink: (AgentEvent) -> Unit,

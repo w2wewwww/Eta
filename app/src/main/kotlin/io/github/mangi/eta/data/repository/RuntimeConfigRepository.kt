@@ -293,6 +293,14 @@ internal object RuntimeConfigRepository {
         return currentRuntimeConfig()
     }
 
+    /** 进程重启恢复使用已保存的 provider + model 绑定，避免同名模型被错误路由到另一家服务商。 */
+    suspend fun runtimeConfigFor(providerId: String, modelId: String): AgentModelClient.ModelConfig? {
+        ProviderRepository.ensureBuiltInsMerged()
+        val provider = ProviderRepository.providerById(providerId)?.takeIf { it.isEnabled } ?: return null
+        val model = provider.models.firstOrNull { it.isEnabled && it.modelId == modelId } ?: return null
+        return buildRuntimeConfig(provider, model)
+    }
+
     suspend fun oauthRuntimeConfigFor(
         providerId: String,
         authMode: String,

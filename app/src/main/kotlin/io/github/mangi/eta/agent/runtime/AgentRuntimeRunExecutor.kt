@@ -105,6 +105,7 @@ internal class AgentRuntimeRunExecutor(
         var response: AgentModelClient.ModelResponse.Text? = null
         var cancelled = false
         var checkpointRecorder: AgentRunCheckpointRecorder? = null
+        var userQuestionBroker: UserQuestionBroker? = null
         val timing = AgentRunTiming(AndroidAgentLogger)
 
         // 失败清理需要在 try 外拿到会话 id。
@@ -377,6 +378,23 @@ internal class AgentRuntimeRunExecutor(
                 } else {
                     null
                 }
+            val userQuestionsAllowed = request.operation == AgentRuntimeWire.OP_CHAT &&
+                request.handoff?.source == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE
+            val effectiveToolFilter: ((JSONArray) -> JSONArray)? = { sourceTools ->
+                val scheduledFiltered = scheduledToolFilter?.invoke(sourceTools) ?: sourceTools
+                if (userQuestionsAllowed) {
+                    scheduledFiltered
+                } else {
+                    JSONArray().also { filtered ->
+                        for (index in 0 until scheduledFiltered.length()) {
+                            val tool = scheduledFiltered.getJSONObject(index)
+                            if (tool.optJSONObject("function")?.optString("name") != "ask_user") {
+                                filtered.put(tool)
+                            }
+                        }
+                    }
+                }
+            }
             val deviceProfile = AgentDeviceProfile.current()
             val extraSystemContext = listOfNotNull(
                 projectContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
@@ -474,8 +492,57 @@ internal class AgentRuntimeRunExecutor(
                     )
                 },
             )
+            if (userQuestionsAllowed) {
+                userQuestionBroker = UserQuestionBroker(
+                    runId = request.runId,
+                    controller = runController,
+                    emit = { event ->
+                        acceptEvent(
+                            session,
+                            event,
+                            archivedEvents,
+                            entrySurfaceGuard,
+                            checkpointRecorder,
+                        )
+                    },
+                    onPending = { call, round, question ->
+                        // AgentLoop 已在此之前发布 assistant tool call；此写入只推进 phase 和问题正文。
+                        AgentRunCheckpointStore.setPendingInteraction(
+                            appContext,
+                            request.runId,
+                            call.id,
+                            round,
+                            question.toJson(),
+                        )
+                    },
+                    onAnswered = { call, answerJson ->
+                        // 先把 tool result 写进 pending checkpoint；之后再由 AgentLoop 追加到 transcript。
+                        // 两者都在同一执行线程中，进程在边界被杀时仍能重建完整 assistant/tool 配对。
+                        val requestJson = userQuestionBroker?.currentRequest()?.toJson().orEmpty()
+                        AgentRunCheckpointStore.prepareAnsweredInteraction(
+                            context = appContext,
+                            runId = request.runId,
+                            callId = call.id,
+                            round = call.round,
+                            requestJson = requestJson,
+                            answerJson = answerJson,
+                        )
+                    },
+                )
+                session.setUserQuestionAnswerHandler { toolCallId, answerJson ->
+                    userQuestionBroker?.answer(toolCallId, answerJson) == true
+                }
+            }
             val runToolExecutor = AgentModelClient.ToolExecutor { call ->
-                if (call.name in ImageGenToolCatalog.names) {
+                if (call.name == "ask_user") {
+                    userQuestionBroker?.await(call, call.round) ?: AgentModelClient.ToolResult(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("code", "USER_QUESTIONS_UNAVAILABLE")
+                            .put("message", "当前运行入口不支持等待用户回答")
+                            .toString(),
+                    )
+                } else if (call.name in ImageGenToolCatalog.names) {
                     if (!Prefs.isToolEnabled(call.name)) {
                         AgentModelClient.ToolResult(
                             JSONObject()
@@ -561,7 +628,7 @@ internal class AgentRuntimeRunExecutor(
                 assistantScreenContext = request.assistantScreenContext,
                 extraSystemContext = extraSystemContext,
                 deviceProfile = deviceProfile,
-                toolFilter = scheduledToolFilter,
+                toolFilter = effectiveToolFilter,
                 subagentsDigestProvider = {
                     SubagentSessionStore.formatCompactionDigest(appContext, browserKey)
                 },
@@ -570,7 +637,9 @@ internal class AgentRuntimeRunExecutor(
                 },
                 toolExecutor = runToolExecutor,
                 images = request.images,
-                history = request.history,
+                history = if (request.resume) request.resumeHistory else request.history,
+                resume = request.resume,
+                initialTranscript = if (request.resume) request.resumeTranscript else emptyList(),
                 runController = runController,
                 skillContext = skillContext,
                 memoryContext = memoryContext,
@@ -603,6 +672,9 @@ internal class AgentRuntimeRunExecutor(
             cancelled = runController.isCancelled || throwable is AgentRunCancelledException
             val timeoutFailure = runController.timeoutFailure
             val modelFailure = throwable as? AgentModelExecutionException
+            val requestFailure = generateSequence<Throwable>(modelFailure?.cause) { it.cause }
+                .filterIsInstance<AgentModelFailure>()
+                .firstOrNull()
             val message = when {
                 timeoutFailure != null -> AppStrings.get(
                     R.string.runtime_err_timeout,
@@ -615,13 +687,13 @@ internal class AgentRuntimeRunExecutor(
             if (cancelled) {
                 AndroidAgentLogger.info("Agent runtime stopped")
             } else {
-                val requestFailure = modelFailure?.cause as? AgentModelFailure
+                val displayFailure = requestFailure?.displayMessageWithUpstream() ?: message
                 AndroidAgentLogger.error(
                     "Agent runtime failed: type=${throwable.safeLogType()}, " +
                         "model_code=${requestFailure?.code.orEmpty()}, " +
                         "cause_type=${requestFailure?.cause?.safeLogType().orEmpty()}"
                 )
-                val event = AgentEvent.RunFailed(message)
+                val event = AgentEvent.RunFailed(displayFailure)
                 runCatching {
                     acceptEvent(
                         session,
@@ -643,6 +715,7 @@ internal class AgentRuntimeRunExecutor(
                 ok = false,
                 content = "",
                 error = message,
+                upstreamError = if (cancelled) null else requestFailure?.upstreamRawResponse,
                 reasoningContent = modelFailure?.reasoningContent.orEmpty(),
                 transcript = modelFailure?.transcript.orEmpty(),
                 contextSnapshot = modelFailure?.contextSnapshot?.copy(operationId = request.runId) ?: session.contextSnapshot,
@@ -656,6 +729,7 @@ internal class AgentRuntimeRunExecutor(
             } catch (_: Exception) {
                 // 收尾标记失败不影响后续资源释放。
             }
+            session.setUserQuestionAnswerHandler(null)
             runCatching { toolsBinding?.close() }
             runCatching { toolExecutor?.close() }
             runCatching { guiRun?.close() }

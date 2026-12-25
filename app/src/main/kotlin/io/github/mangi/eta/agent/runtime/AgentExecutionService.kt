@@ -24,6 +24,7 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.ui.MainActivity
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ConcurrentHashMap
 
 /** 只在用户任务存活期间持有前台执行生命周期；进程被系统停止后不重放任务。 */
 internal class AgentExecutionService : Service() {
@@ -217,6 +218,7 @@ internal class AgentExecutionService : Service() {
 
     companion object {
         private const val CHANNEL = "eta_execution"
+        private const val USER_QUESTION_CHANNEL = "eta_agent_question"
         private const val NOTIFICATION_ID = 1107
         private const val ACTION_STOP = "io.github.mangi.eta.action.STOP_USER_EXECUTION"
         private const val BRAND_COLOR = 0xFF4285F4.toInt()
@@ -294,6 +296,79 @@ internal class AgentExecutionService : Service() {
                 false
             }
         }
+
+        private val questionNotificationIds = ConcurrentHashMap<String, Int>()
+
+        fun publishUserQuestion(
+            context: Context,
+            runId: String,
+            toolCallId: String,
+            conversationId: String,
+            title: String,
+            text: String,
+        ) {
+            if (runId.isBlank() || toolCallId.isBlank()) return
+            val appContext = context.applicationContext
+            val notificationId = userQuestionNotificationId(runId, toolCallId)
+            questionNotificationIds["$runId:$toolCallId"] = notificationId
+            runCatching {
+                val manager = appContext.getSystemService(NotificationManager::class.java)
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        USER_QUESTION_CHANNEL,
+                        "Eta 模型提问",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    )
+                )
+                val intent = Intent(appContext, MainActivity::class.java)
+                    .setAction(MainActivity.ACTION_OPEN_CONVERSATION_ID)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId)
+                val pendingIntent = PendingIntent.getActivity(
+                    appContext,
+                    notificationId,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = NotificationCompat.Builder(appContext, USER_QUESTION_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(BRAND_COLOR)
+                    .setContentTitle(title.ifBlank { "需要你的回答" })
+                    .setContentText(text.ifBlank { "模型正在等待你的回答" })
+                    .setContentIntent(pendingIntent)
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setOnlyAlertOnce(true)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .build()
+                manager.notify(notificationId, notification)
+            }.onFailure { failure ->
+                AndroidAgentLogger.warnThrottled("agent_user_question_notification_failed") {
+                    "User question notification failed: type=${failure.safeLogType()}"
+                }
+            }
+        }
+
+        fun clearUserQuestion(context: Context, runId: String, toolCallId: String) {
+            if (runId.isBlank() || toolCallId.isBlank()) return
+            val key = "$runId:$toolCallId"
+            val id = questionNotificationIds.remove(key) ?: userQuestionNotificationId(runId, toolCallId)
+            runCatching { context.applicationContext.getSystemService(NotificationManager::class.java).cancel(id) }
+        }
+
+        fun clearUserQuestionsForRun(context: Context, runId: String) {
+            if (runId.isBlank()) return
+            val manager = context.applicationContext.getSystemService(NotificationManager::class.java)
+            questionNotificationIds.keys
+                .filter { it.startsWith("$runId:") }
+                .forEach { key ->
+                    questionNotificationIds.remove(key)?.let(manager::cancel)
+                }
+        }
+
+        private fun userQuestionNotificationId(runId: String, toolCallId: String): Int =
+            ("$runId:$toolCallId".hashCode() and 0x3fffffff) + 2_000
 
         fun release(id: String) {
             leases.release(id)
