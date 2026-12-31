@@ -7,7 +7,7 @@ import io.github.mangi.eta.agent.runtime.ipc.AgentUiHandoffPayload
 /**
  * 普通对话完成通知的纯判定策略。
  *
- * 只关注"是否应该为本次成功结束的 chat run 发送系统通知"，不触碰 Android 框架 API，
+ * 只关注"是否应该为本次已结束的 chat run 发送系统通知"，不以成功或失败过滤，不触碰 Android 框架 API，
  * 便于单元测试覆盖前后台、定时任务交接、取消/失败/手动压缩等分支。
  */
 internal object AgentCompletionNotificationPolicy {
@@ -19,8 +19,7 @@ internal object AgentCompletionNotificationPolicy {
     }
 
     /**
-     * @param operation 终态结果的 operation；仅 OP_CHAT 允许发送成功通知。
-     * @param ok 结果是否成功；取消/超时/失败均为 false。
+     * @param operation 终态结果的 operation；仅 OP_CHAT 发送结果通知。成功与失败只影响通知文案。
      * @param handoffSource 请求 handoff 来源；null 表示没有 handoff（视作 UI 发起）。
      * @param uiConversationId UI handoff 中的会话 ID；可为空。
      * @param archiveSource 外部归档来源；仅非 UI handoff 时有值。
@@ -30,7 +29,6 @@ internal object AgentCompletionNotificationPolicy {
      */
     fun shouldNotify(
         operation: String,
-        ok: Boolean,
         handoffSource: String?,
         uiConversationId: String?,
         archiveSource: String?,
@@ -40,7 +38,6 @@ internal object AgentCompletionNotificationPolicy {
     ): Boolean {
         if (!featureEnabled) return false
         if (operation != AgentRuntimeWire.OP_CHAT) return false
-        if (!ok) return false
         if (handoffSource == AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE ||
             handoffSource == AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE) return false
         if (etaInForeground) return false

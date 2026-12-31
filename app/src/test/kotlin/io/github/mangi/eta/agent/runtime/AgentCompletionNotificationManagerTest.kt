@@ -8,6 +8,9 @@ import io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.ui.MainActivity
 import org.junit.After
+import org.junit.Before
+import io.github.mangi.eta.R
+import io.github.mangi.eta.core.AppStrings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,9 +26,19 @@ import org.robolectric.annotation.Config
 class AgentCompletionNotificationManagerTest {
     private val context = RuntimeEnvironment.getApplication()
 
+    @Before
+    fun setUp() {
+        AppStrings.init(context)
+        AgentCompletionNotificationManager.clearDedupStateForTesting()
+        context.getSystemService(NotificationManager::class.java).cancelAll()
+        setFeature(true)
+    }
+
     @After
     fun tearDown() {
+        context.getSystemService(NotificationManager::class.java).cancelAll()
         AgentCompletionNotificationManager.clearDedupStateForTesting()
+        AppStrings.resetForTest()
     }
 
     private fun runResult(
@@ -99,16 +112,107 @@ class AgentCompletionNotificationManagerTest {
     }
 
     @Test
-    fun failedResultDoesNotPost() {
-        setFeature(true)
+    fun failedResultPostsFailureTitleAndOpensOriginalConversation() {
         val posted = AgentCompletionNotificationManager.notifyIfEligible(
             context = context,
-            result = runResult(ok = false),
+            result = runResult(ok = false).copy(error = "private failure reason", upstreamError = "private raw response"),
             handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
-            handoffPayload = uiHandoffPayload(),
+            handoffPayload = uiHandoffPayload("conv-failed"),
             etaInForeground = false,
         )
-        assertFalse(posted)
+        assertTrue(posted)
+        val notification = activeNotifications().single().notification
+        assertEquals(context.getString(R.string.agent_completion_failure_title),
+            notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals(context.getString(R.string.agent_completion_failure_text),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertFalse(notification.extras.toString().contains("private failure reason"))
+        assertFalse(notification.extras.toString().contains("private raw response"))
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        val intent = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(MainActivity.ACTION_OPEN_CONVERSATION_ID, intent.action)
+        assertEquals("conv-failed", intent.getStringExtra(MainActivity.EXTRA_CONVERSATION_ID))
+    }
+
+    @Test
+    fun successAndFailureAreBothNotifiedButUseDifferentTitles() {
+        for (ok in listOf(true, false)) {
+            val id = if (ok) "outcome-success" else "outcome-failure"
+            assertTrue(AgentCompletionNotificationManager.notifyIfEligible(
+                context, runResult(id, ok), AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
+                uiHandoffPayload(), etaInForeground = false,
+            ))
+        }
+        val titles = activeNotifications().map {
+            it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        }.toSet()
+        assertEquals(setOf(context.getString(R.string.agent_completion_title),
+            context.getString(R.string.agent_completion_failure_title)), titles)
+    }
+
+    @Test
+    fun successFailureTimeoutAndCancellationSessionTerminalsAllNotifyExactlyOnce() {
+        val delivered = mutableListOf<AgentRuntimeWire.RunResult>()
+        for (outcome in listOf("success", "failure", "timeout", "cancelled")) {
+            val runId = "session-$outcome"
+            val session = AgentRuntimeSession(
+                runId = runId,
+                resultSink = delivered::add,
+                beforeTerminalPublish = { result ->
+                    assertTrue(AgentCompletionNotificationManager.notifyIfEligible(
+                        context, result, AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
+                        uiHandoffPayload("conv-$outcome"), etaInForeground = false,
+                    ))
+                },
+            )
+            if (outcome == "cancelled") {
+                assertTrue(session.cancel("Stopped"))
+            } else {
+                assertTrue(session.complete(runResult(runId, outcome == "success").copy(
+                    error = if (outcome == "success") null else "$outcome private detail",
+                )))
+            }
+            assertFalse(session.complete(runResult(runId)))
+            assertFalse(session.cancel("duplicate"))
+        }
+        assertEquals(4, delivered.size)
+        assertEquals(4, activeNotifications().size)
+        assertEquals(1, delivered.count { it.ok })
+        assertEquals(3, activeNotifications().count {
+            it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ==
+                context.getString(R.string.agent_completion_failure_title)
+        })
+    }
+
+    @Test
+    fun failedDuplicateRunDoesNotAlertAgainOrChangeItsOutcome() {
+        val result = runResult("failed-duplicate", ok = false)
+        assertTrue(AgentCompletionNotificationManager.notifyIfEligible(
+            context, result, AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE, uiHandoffPayload(), false,
+        ))
+        assertFalse(AgentCompletionNotificationManager.notifyIfEligible(
+            context, result.copy(ok = true), AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE, uiHandoffPayload(), false,
+        ))
+        assertEquals(1, activeNotifications().size)
+        assertEquals(context.getString(R.string.agent_completion_failure_title),
+            activeNotifications().single().notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+    }
+
+    @Test
+    fun failuresStillRespectForegroundSwitchAndIndependentBackgroundSources() {
+        val failed = runResult("filtered-failure", ok = false)
+        assertFalse(AgentCompletionNotificationManager.notifyIfEligible(
+            context, failed, AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE, uiHandoffPayload(), true,
+        ))
+        setFeature(false)
+        assertFalse(AgentCompletionNotificationManager.notifyIfEligible(
+            context, failed, AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE, uiHandoffPayload(), false,
+        ))
+        setFeature(true)
+        val external = AgentExternalArchivePayload("background request", "background-key", "background").toJson()
+        for (source in listOf(AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE, AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE)) {
+            assertFalse(AgentCompletionNotificationManager.notifyIfEligible(context, failed, source, external, false))
+        }
         assertTrue(activeNotifications().isEmpty())
     }
 
@@ -195,9 +299,9 @@ class AgentCompletionNotificationManagerTest {
             etaInForeground = false,
         )
         val notification = activeNotifications().single().notification
-        // 不泄露回复正文：内容仅为通用提示文案（资源缺失时回退代码内文案，两者都含"结果/完成"）。
+        // Notification copy is generic even when the model output contains private content.
         val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        assertTrue(text.contains("结果") || text.contains("完成"))
+        assertEquals(context.getString(R.string.agent_completion_text), text)
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
     }
 }

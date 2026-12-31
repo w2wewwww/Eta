@@ -1821,8 +1821,8 @@
     <string name="settings_tool_timeout_dialog_summary">Enter 0–86400 seconds. 0 disables the tool-call deadline. Changes apply to the next tool call, including calls in an ongoing conversation.</string>
     <string name="settings_tool_timeout_reset">Restore default</string>
     <string name="settings_tool_timeout_invalid">Enter a whole number from 0 to 86400</string>
-    <string name="settings_completion_notifications">Notify when a reply completes</string>
-    <string name="settings_completion_notifications_summary">Notify when a conversation finishes while Eta is not visible. System notification permission must be enabled. Scheduled tasks keep their own notification rules.</string>
+    <string name="settings_completion_notifications">Notify when a run finishes</string>
+    <string name="settings_completion_notifications_summary">Notify when a conversation run ends while Eta is not visible, whether it succeeds, fails, times out or is stopped. System notification permission must be enabled. Scheduled tasks and proactive research keep their own notification rules.</string>
     <string name="agent_completion_channel">Conversation completion</string>
     <string name="agent_completion_title">Reply completed</string>
     <string name="agent_completion_text">Tap to view the conversation result</string>

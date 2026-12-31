@@ -23,7 +23,6 @@ class AgentCompletionNotificationPolicyTest {
         assertTrue(
             AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = true,
                 handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
                 uiConversationId = "conv-42",
                 archiveSource = null,
@@ -39,7 +38,6 @@ class AgentCompletionNotificationPolicyTest {
         assertTrue(
             !AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = true,
                 handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
                 uiConversationId = "conv-42",
                 archiveSource = null,
@@ -55,7 +53,6 @@ class AgentCompletionNotificationPolicyTest {
         assertTrue(
             !AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = true,
                 handoffSource = AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE,
                 uiConversationId = null,
                 archiveSource = "scheduled_task",
@@ -70,7 +67,6 @@ class AgentCompletionNotificationPolicyTest {
     fun mindPulseKeepsItsIndependentNotificationPolicy() {
         assertTrue(!AgentCompletionNotificationPolicy.shouldNotify(
             operation = AgentRuntimeWire.OP_CHAT,
-            ok = true,
             handoffSource = AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE,
             uiConversationId = null,
             archiveSource = AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE,
@@ -81,11 +77,10 @@ class AgentCompletionNotificationPolicyTest {
     }
 
     @Test
-    fun failedCancelledOrTimedOutResultsAreSuppressed() {
+    fun resultStatusIsNotAnEligibilityRestriction() {
         assertTrue(
-            !AgentCompletionNotificationPolicy.shouldNotify(
+            AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = false,
                 handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
                 uiConversationId = "conv-42",
                 archiveSource = null,
@@ -102,8 +97,7 @@ class AgentCompletionNotificationPolicyTest {
             assertTrue(
                 !AgentCompletionNotificationPolicy.shouldNotify(
                     operation = operation,
-                    ok = true,
-                    handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
+                        handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
                     uiConversationId = "conv-42",
                     archiveSource = null,
                     archiveKey = null,
@@ -119,7 +113,6 @@ class AgentCompletionNotificationPolicyTest {
         assertTrue(
             !AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = true,
                 handoffSource = AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE,
                 uiConversationId = "conv-42",
                 archiveSource = null,
@@ -135,7 +128,6 @@ class AgentCompletionNotificationPolicyTest {
         assertTrue(
             AgentCompletionNotificationPolicy.shouldNotify(
                 operation = AgentRuntimeWire.OP_CHAT,
-                ok = true,
                 handoffSource = null,
                 uiConversationId = "run:fallback",
                 archiveSource = null,

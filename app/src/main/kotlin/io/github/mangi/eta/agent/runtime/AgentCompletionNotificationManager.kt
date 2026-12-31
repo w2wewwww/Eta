@@ -16,7 +16,7 @@ import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.ui.MainActivity
 
 /**
- * 普通对话成功结束后的系统完成通知。
+ * 普通对话结束后的系统结果通知，成功与失败均可投递。
  *
  * 只在用户离开 Eta 主界面、且不是定时任务交接来源时发送；通知文案固定为通用提示，
  * 不携带回复正文，锁屏下按 PRIVATE 级别显示。通知异常全部被吸收，
@@ -35,7 +35,7 @@ internal object AgentCompletionNotificationManager {
     private val notifiedRunIds = LinkedHashMap<String, Long>(16, 0.75f, false)
 
     /**
-     * 尝试为一次成功 terminal 提交的 chat run 发送完成通知。
+     * 尝试为一次 terminal 提交的 chat run 发送结果通知；取消、超时与失败也会经过此入口。
      *
      * @param result 已提交的终态结果（仅读取 runId/ok/operation）。
      * @param handoffSource 请求 handoff 来源。
@@ -70,7 +70,6 @@ internal object AgentCompletionNotificationManager {
         val target = AgentCompletionNotificationPolicy.targetFromHandoff(handoffSource, handoffPayload)
         val eligible = AgentCompletionNotificationPolicy.shouldNotify(
             operation = result.operation,
-            ok = result.ok,
             handoffSource = handoffSource,
             uiConversationId = (target as? AgentCompletionNotificationPolicy.Target.Conversation)?.conversationId,
             archiveSource = (target as? AgentCompletionNotificationPolicy.Target.Archived)?.source,
@@ -85,7 +84,7 @@ internal object AgentCompletionNotificationManager {
             // Reserve atomically, so concurrent terminal callbacks cannot alert twice.
             notifiedRunIds[result.runId] = System.currentTimeMillis()
         }
-        val posted = try { post(context, result.runId, target) } catch (failure: Exception) {
+        val posted = try { post(context, result.runId, target, result.ok) } catch (failure: Exception) {
             synchronized(notificationsLock) { notifiedRunIds.remove(result.runId) }
             throw failure
         }
@@ -109,6 +108,7 @@ internal object AgentCompletionNotificationManager {
         context: Context,
         runId: String,
         target: AgentCompletionNotificationPolicy.Target,
+        ok: Boolean,
     ): Boolean {
         val appContext = context.applicationContext
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return false
@@ -122,7 +122,7 @@ internal object AgentCompletionNotificationManager {
         // 通知权限与渠道静音完全遵循系统状态；未授权时静默跳过，不弹权限请求。
         if (!manager.areNotificationsEnabled()) return false
         if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
-        manager.notify("eta_completion:$runId", 41_000, buildNotification(appContext, runId, target))
+        manager.notify("eta_completion:$runId", 41_000, buildNotification(appContext, runId, target, ok))
         return true
     }
 
@@ -130,9 +130,14 @@ internal object AgentCompletionNotificationManager {
         context: Context,
         runId: String,
         target: AgentCompletionNotificationPolicy.Target,
+        ok: Boolean,
     ): Notification {
-        val title = AppStrings.get(R.string.agent_completion_title, "回复已完成")
-        val text = AppStrings.get(R.string.agent_completion_text, "点击查看本次对话结果")
+        // Do not infer success from a terminal callback: cancellation and timeouts are
+        // terminal too. Keep both outcomes private, with a generic message and no raw error.
+        val title = if (ok) AppStrings.get(R.string.agent_completion_title, "回复已完成") else
+            AppStrings.get(R.string.agent_completion_failure_title, "运行未成功")
+        val text = if (ok) AppStrings.get(R.string.agent_completion_text, "点击查看本次对话结果") else
+            AppStrings.get(R.string.agent_completion_failure_text, "点击查看本次运行结果与原因")
         val intent = when (target) {
             is AgentCompletionNotificationPolicy.Target.Conversation ->
                 Intent(context, MainActivity::class.java).apply {

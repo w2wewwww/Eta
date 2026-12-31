@@ -1798,7 +1798,7 @@
     <string name="settings_tool_timeout_reset">恢复默认</string>
     <string name="settings_tool_timeout_invalid">请输入 0 到 86400 之间的整数</string>
     <string name="settings_completion_notifications">对话完成通知</string>
-    <string name="settings_completion_notifications_summary">Eta 不在前台时，对话成功完成后发送通知。需开启系统通知权限；定时任务沿用独立的通知规则。</string>
+    <string name="settings_completion_notifications_summary">Eta 不在前台时，对话运行结束后无论成功、失败、超时或停止都发送结果通知。需开启系统通知权限；定时任务与主动智能沿用独立的通知规则。</string>
     <string name="agent_completion_channel">对话完成</string>
     <string name="agent_completion_title">回复已完成</string>
     <string name="agent_completion_text">点击查看本次对话结果</string>
