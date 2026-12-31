@@ -230,10 +230,11 @@ internal fun ToolTimeoutSettingsScreen(onBack: () -> Unit) {
                     if (retainedToolTarget != null) {
                         ArrowPreference(
                             title = stringResource(R.string.settings_tool_timeout_reset),
-                            summary = stringResource(
-                                R.string.settings_tool_timeout_seconds,
-                                settings.effectiveSeconds(retainedToolTarget.modelName),
-                            ),
+                            summary = settings.withOverride(retainedToolTarget.modelName, null)
+                                .effectiveSeconds(retainedToolTarget.modelName).let { inherited ->
+                                    if (inherited == 0) stringResource(R.string.settings_tool_timeout_unlimited)
+                                    else stringResource(R.string.settings_tool_timeout_seconds, inherited)
+                                },
                             enabled = !busy && !retainedToolTarget.isDefault,
                             onClick = {
                                 toolDialogTarget = null
@@ -280,8 +281,7 @@ internal fun ToolTimeoutSettingsScreen(onBack: () -> Unit) {
         }
         if (visibleEntries.isEmpty()) {
             item(key = "tool_timeouts_empty") {
-                val emptyText = if (normalizedQuery.isEmpty()) "" else query
-                FooterHint(text = emptyText)
+                FooterHint(text = stringResource(R.string.settings_tool_timeout_no_match))
             }
         } else {
             visibleEntries.forEach { entry ->
@@ -301,7 +301,7 @@ internal fun ToolTimeoutSettingsScreen(onBack: () -> Unit) {
                                 } else {
                                     append(stringResource(R.string.settings_tool_timeout_seconds, effective))
                                 }
-                                append(' · ')
+                                append(" · ")
                                 append(
                                     stringResource(
                                         if (customTimeout == null) {

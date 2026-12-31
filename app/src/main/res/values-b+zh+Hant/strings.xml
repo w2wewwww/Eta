@@ -1682,4 +1682,5 @@
     <string name="agent_completion_channel">對話完成</string>
     <string name="agent_completion_title">回覆已完成</string>
     <string name="agent_completion_text">點擊檢視本次對話結果</string>
+    <string name="settings_tool_timeout_no_match">沒有相符的工具</string>
 </resources>

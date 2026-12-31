@@ -1806,4 +1806,5 @@
     <string name="agent_completion_channel">Conversation completion</string>
     <string name="agent_completion_title">Reply completed</string>
     <string name="agent_completion_text">Tap to view the conversation result</string>
+    <string name="settings_tool_timeout_no_match">No matching tools</string>
 </resources>
