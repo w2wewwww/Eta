@@ -225,6 +225,7 @@ if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
             includeTestsMatching("*AgentModelFailureRecoveryTest")
             includeTestsMatching("*OpenAiProviderRecoveryTest")
             includeTestsMatching("*SystemNoticeDiagnosticCodecTest")
+            includeTestsMatching("*ModelRetryReasonContentTest")
             includeTestsMatching("*AgentRunMessageProjectorTest")
             includeTestsMatching("*AgentConversationStoreTest")
             includeTestsMatching("*AgentPendingResultRecoveryTest")

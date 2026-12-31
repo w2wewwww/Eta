@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_retry_raw_response">上游原始回應</string>
+</resources>

@@ -2,6 +2,10 @@ package io.github.mangi.eta.ui.components.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,11 +31,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.components.rememberDrawPhasePulse
 import io.github.mangi.eta.ui.model.ModelRetryInfoUi
+import io.github.mangi.eta.ui.model.ModelRetryReasonContent
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
@@ -82,7 +88,10 @@ private fun ModelRetryRowBody(
 ) {
     val label = rememberModelRetryStatusText(message)
     val metaLine = rememberModelRetryMetaText(message)
-    val canExpand = metaLine != null && !message.running
+    val reason = remember(message.detail, message.upstreamError, message.retryInfo, metaLine) {
+        ModelRetryReasonContent.from(message, metaLine)
+    }
+    val canExpand = reason.canExpand(message.running)
     var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
     val onExpandItem = LocalOnChatItemExpand.current
     val colors = MiuixTheme.colorScheme
@@ -140,17 +149,48 @@ private fun ModelRetryRowBody(
             enter = ExpandDownEnter,
             exit = CollapseUpExit,
         ) {
-            Text(
-                text = metaLine.orEmpty(),
-                style = MiuixTheme.textStyles.body2.copy(fontSize = 12.sp, lineHeight = 17.sp),
-                color = colors.onSurfaceVariantSummary.copy(alpha = 0.78f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier.padding(
                     start = if (showLeadingIcon) WorkGutterWidth + WorkGutterGap else 0.dp,
                     bottom = 4.dp,
                 ),
-            )
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                reason.metadata?.let { metadata ->
+                    Text(
+                        text = metadata,
+                        style = MiuixTheme.textStyles.body2.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                        color = colors.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                reason.rawResponse?.let { raw ->
+                    Text(
+                        text = stringResource(R.string.work_retry_raw_response),
+                        style = MiuixTheme.textStyles.body2.copy(fontSize = 12.sp),
+                        color = colors.onSurfaceVariantSummary,
+                    )
+                    // Render external response bodies as selectable plain text, never Markdown.
+                    // A bounded viewport avoids an oversized timeline while keeping all retained
+                    // diagnostic text readable by scrolling, rather than truncating it to two lines.
+                    SelectionContainer {
+                        Text(
+                            text = raw,
+                            style = MiuixTheme.textStyles.body2.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                            ),
+                            color = colors.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                            softWrap = true,
+                            modifier = Modifier.fillMaxWidth()
+                                .heightIn(max = 240.dp)
+                                .verticalScroll(rememberScrollState()),
+                        )
+                    }
+                }
+            }
         }
     }
 }
