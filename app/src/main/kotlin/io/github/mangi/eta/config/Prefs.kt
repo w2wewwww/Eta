@@ -75,6 +75,8 @@ internal object Prefs {
         const val AGENT_RUN_TIMEOUT_MINUTES = "agent_run_timeout_minutes"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
+        const val AGENT_TOOL_TIMEOUTS_JSON = "agent_tool_timeouts_json"
+        const val AGENT_COMPLETION_NOTIFICATIONS = "agent_completion_notifications"
 
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(
@@ -91,6 +93,7 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED to true,
             AGENT_VIRTUAL_DISPLAY_ENABLED to true,
             AGENT_KEEP_SCREEN_ON_ENABLED to true,
+            AGENT_COMPLETION_NOTIFICATIONS to true,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -104,6 +107,7 @@ internal object Prefs {
             AGENT_SUBAGENT_ENABLED,
             AGENT_VIRTUAL_DISPLAY_ENABLED,
             AGENT_KEEP_SCREEN_ON_ENABLED,
+            AGENT_COMPLETION_NOTIFICATIONS,
         )
 
         /** Eta Runtime 消费的整数设置；与布尔开关一样需要在本地与 RemotePreferences 间协调。 */

@@ -1788,4 +1788,22 @@
   <string name="compaction_sheet_summary_tokens">Summary %1$s tok</string>
   <string name="compaction_sheet_empty_legacy">Summary text was not stored for this older compaction record.</string>
   <string name="compaction_sheet_footer_note">This summary replaces earlier turns sent to the model. Full history remains stored locally and searchable on demand.</string>
+    <string name="settings_tool_timeouts_title">Tool timeouts</string>
+    <string name="settings_tool_timeouts_summary">Configure the default and individual tool execution limits</string>
+    <string name="settings_tool_timeouts_description">Limits apply to each complete tool call, including MCP and subagents. Individual overrides take priority; long-running and user-input tools have recommended defaults. Values are in seconds; 0 removes the tool-call limit. The overall run deadline and necessary internal safety limits still apply. Explicit shorter timeout parameters remain effective. Existing detached jobs are not changed. New jobs use an explicit lifetime or the configured terminal_job default.</string>
+    <string name="settings_tool_timeout_default">Default for other tools</string>
+    <string name="settings_tool_timeout_search">Search tool or MCP server</string>
+    <string name="settings_tool_timeout_seconds">%1$d seconds</string>
+    <string name="settings_tool_timeout_unlimited">No tool-call limit</string>
+    <string name="settings_tool_timeout_override">Custom</string>
+    <string name="settings_tool_timeout_inherited">Default</string>
+    <string name="settings_tool_timeout_dialog">%1$s timeout</string>
+    <string name="settings_tool_timeout_dialog_summary">Enter 0–86400 seconds. 0 disables the tool-call deadline. Changes apply to the next tool call, including calls in an ongoing conversation.</string>
+    <string name="settings_tool_timeout_reset">Restore default</string>
+    <string name="settings_tool_timeout_invalid">Enter a whole number from 0 to 86400</string>
+    <string name="settings_completion_notifications">Notify when a reply completes</string>
+    <string name="settings_completion_notifications_summary">Notify when a conversation finishes while Eta is not visible. System notification permission must be enabled. Scheduled tasks keep their own notification rules.</string>
+    <string name="agent_completion_channel">Conversation completion</string>
+    <string name="agent_completion_title">Reply completed</string>
+    <string name="agent_completion_text">Tap to view the conversation result</string>
 </resources>

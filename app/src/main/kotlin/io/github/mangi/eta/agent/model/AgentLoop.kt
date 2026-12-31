@@ -72,6 +72,7 @@ internal class AgentLoop(
         val result: AgentModelClient.ToolResult,
     )
 
+    private val timedToolExecutor = io.github.mangi.eta.agent.tool.AgentToolTimeoutExecutor(toolExecutor, runController)
     private var availableToolNames = emptySet<String>()
     private val accumulatedReasoning = StringBuilder()
     private val requestRecovery = ProviderRequestRecovery()
@@ -735,7 +736,7 @@ internal class AgentLoop(
                     async {
                         val toolStartMs = monotonicNowMs()
                         val result = try {
-                            toolExecutor.execute(toolCall)
+                            timedToolExecutor.execute(toolCall)
                         } catch (throwable: Exception) {
                             if (runController.isCancelled) {
                                 AgentModelClient.ToolResult(
@@ -801,7 +802,7 @@ internal class AgentLoop(
 
         val toolStartMs = monotonicNowMs()
         val result = try {
-            toolExecutor.execute(roundCall)
+            timedToolExecutor.execute(roundCall)
         } catch (throwable: Exception) {
             runController.throwIfCancelled()
             AgentModelClient.ToolResult(

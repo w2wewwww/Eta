@@ -674,7 +674,7 @@ internal class RootShellDeviceController(
     ): String {
         val needle = text.trim()
         if (needle.isBlank()) return errorJson("INVALID_ARGUMENT", "text 不能为空")
-        val timeout = timeoutMs.coerceIn(500, 60_000)
+        val timeout = timeoutMs.coerceIn(500, 86_400_000)
         val deadline = System.currentTimeMillis() + timeout
         var attempts = 0
         val isVirtual = CanvasRoutingPolicy.isVirtualDisplay(displayId)
@@ -730,7 +730,7 @@ internal class RootShellDeviceController(
     ): String {
         val target = packageName.trim()
         if (target.isBlank()) return errorJson("INVALID_ARGUMENT", "package_name 不能为空")
-        val timeout = timeoutMs.coerceIn(500, 60_000)
+        val timeout = timeoutMs.coerceIn(500, 86_400_000)
         val deadline = System.currentTimeMillis() + timeout
         var attempts = 0
         var lastPackage = ""

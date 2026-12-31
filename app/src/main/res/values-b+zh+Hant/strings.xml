@@ -1664,4 +1664,22 @@
   <string name="compaction_sheet_summary_tokens">摘要 %1$s tok</string>
   <string name="compaction_sheet_empty_legacy">此筆歷史壓縮記錄未儲存摘要正文。</string>
   <string name="compaction_sheet_footer_note">此摘要已替代較早對話繼續傳送給模型；原始歷史仍儲存在本機，可按需檢索。</string>
+    <string name="settings_tool_timeouts_title">工具逾時</string>
+    <string name="settings_tool_timeouts_summary">設定預設時限及每個工具的執行時限</string>
+    <string name="settings_tool_timeouts_description">時限作用於每次完整工具呼叫，包含 MCP 和子智慧體。單工具自訂優先；長時間執行與等待使用者工具有專用預設值。單位為秒，0 表示不設單工具總時限；總任務時限及必要的內部安全上限仍有效。模型明確傳入較短的逾時參數仍然生效。不變更已啟動背景命令的存活時限。</string>
+    <string name="settings_tool_timeout_default">其他工具的預設時限</string>
+    <string name="settings_tool_timeout_search">搜尋工具或 MCP 伺服器</string>
+    <string name="settings_tool_timeout_seconds">%1$d 秒</string>
+    <string name="settings_tool_timeout_unlimited">不設單工具時限</string>
+    <string name="settings_tool_timeout_override">自訂</string>
+    <string name="settings_tool_timeout_inherited">預設</string>
+    <string name="settings_tool_timeout_dialog">%1$s 逾時</string>
+    <string name="settings_tool_timeout_dialog_summary">請輸入 0–86400 秒。0 表示不設單工具總時限。儲存後從下一次工具呼叫生效，目前對話的後續工具呼叫也會套用。</string>
+    <string name="settings_tool_timeout_reset">還原預設</string>
+    <string name="settings_tool_timeout_invalid">請輸入 0 到 86400 之間的整數</string>
+    <string name="settings_completion_notifications">對話完成通知</string>
+    <string name="settings_completion_notifications_summary">Eta 不在前景時，對話成功完成後傳送通知。需開啟系統通知權限；排程任務沿用獨立的通知規則。</string>
+    <string name="agent_completion_channel">對話完成</string>
+    <string name="agent_completion_title">回覆已完成</string>
+    <string name="agent_completion_text">點擊檢視本次對話結果</string>
 </resources>

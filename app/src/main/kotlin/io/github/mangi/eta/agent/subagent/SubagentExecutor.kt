@@ -103,7 +103,9 @@ internal class SubagentExecutor(
         }
 
         val childController = AgentRunController()
-        val controllerBinding = parentController.register(childController::cancel)
+        val runCancellation = parentController.register(childController::cancel)
+        val toolCancellation = io.github.mangi.eta.agent.tool.AgentToolExecutionContext.onCancel(childController::cancel)
+        val controllerBinding = AutoCloseable { runCancellation.close(); toolCancellation.close() }
 
         val record: SubagentSessionStore.SessionRecord
         val activeHandle: SubagentSessionStore.ActiveHandle

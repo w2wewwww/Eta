@@ -567,12 +567,21 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 operation = request.operation,
                 eventSink = { event -> sendEventTo(replyTo, event) },
                 resultSink = { result -> sendResultTo(replyTo, result) },
-                beforeTerminalPublish = {
+                beforeTerminalPublish = { result ->
                     clearRunTimeout(request.runId)
                     AgentRunCheckpointStore.clearPendingInteraction(this, request.runId)
                     AgentExecutionService.clearUserQuestionsForRun(this, request.runId)
                     runs.finish(request.runId, session)?.releaseIncoming()
                     AgentExecutionService.release("run:${request.runId}")
+                    // 普通对话成功结束后提醒用户回来看结果；失败/取消/压缩/定时任务在策略层过滤。
+                    // 通知异常在管理器内部吸收，绝不阻塞或污染结果提交。
+                    AgentCompletionNotificationManager.notifyIfEligible(
+                        context = this,
+                        result = result,
+                        handoffSource = request.handoff?.source,
+                        handoffPayload = request.handoff?.payload,
+                        etaInForeground = MainActivity.isInForeground,
+                    )
                     mainHandler.post {
                         if (!destroyed) {
                             publishExecutionState()

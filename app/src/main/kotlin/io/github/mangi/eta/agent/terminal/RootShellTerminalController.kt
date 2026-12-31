@@ -33,7 +33,7 @@ internal class RootShellTerminalController(
 ) : AutoCloseable {
     companion object {
         private const val USER_STORAGE = "/storage/emulated/0"
-        private const val MAX_TIMEOUT_SECONDS = 180
+        private const val MAX_TIMEOUT_SECONDS = io.github.mangi.eta.data.model.AgentToolTimeoutSettings.MAX_TIMEOUT_SECONDS
         private const val MAX_OUTPUT_CHARS = 16_000
         private const val MAX_COMMAND_OUTPUT_BYTES = 256 * 1024
 
@@ -638,8 +638,11 @@ internal class RootShellTerminalController(
             environmentPreflight(identity, environment, rootfsPath)?.let {
                 return AgentModelClient.ToolResult(it)
             }
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+                io.github.mangi.eta.agent.tool.AgentToolExecutionContext.timeoutMillis(20_000L),
+            )
             fun checkActive() {
+                io.github.mangi.eta.agent.tool.AgentToolExecutionContext.throwIfCancelled()
                 if (processSupervisor.isClosing) throw FileToolException("CANCELLED", "文件操作已取消")
                 if (identity == "root" && !rootAvailable()) throw FileToolException("ROOT_REQUIRED", "Root 授权已不可用")
                 if (System.nanoTime() >= deadline) throw FileToolException("FILE_TIMEOUT", "文件操作达到时间预算，请缩小范围")
@@ -665,7 +668,7 @@ internal class RootShellTerminalController(
                         processSupervisor = processSupervisor,
                         identity = identity,
                         command = command,
-                        timeoutSeconds = ((deadline - System.nanoTime()) / 1_000_000_000L + 1).coerceIn(1, 20),
+                        timeoutSeconds = ((deadline - System.nanoTime()) / 1_000_000_000L + 1).coerceIn(1, MAX_TIMEOUT_SECONDS.toLong()),
                         stdin = input,
                         environment = environment,
                         linuxRootfsPath = rootfsPath,

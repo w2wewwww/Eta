@@ -767,6 +767,12 @@ private fun SettingsPageContent(
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.WebToolsSettings),
                 )
                 ArrowPreference(
+                    title = stringResource(R.string.settings_tool_timeouts_title),
+                    summary = stringResource(R.string.settings_tool_timeouts_summary),
+                    onClick = { onNavigate(AppRoute.ToolTimeoutSettings) },
+                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ToolTimeoutSettings),
+                )
+                ArrowPreference(
                     title = stringResource(R.string.image_gen_settings_title),
                     onClick = { onNavigate(AppRoute.ImageGenSettings) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ImageGenSettings),
@@ -804,6 +810,14 @@ private fun SettingsPageContent(
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.SpeechSettings),
                 )
                 LanguagePreference()
+                SwitchPref(
+                    context = context,
+                    prefs = agentPrefs,
+                    title = stringResource(R.string.settings_completion_notifications),
+                    summary = stringResource(R.string.settings_completion_notifications_summary),
+                    key = Prefs.Keys.AGENT_COMPLETION_NOTIFICATIONS,
+                    history = enhancementHistory,
+                )
                 SwitchPref(
                     context = context,
                     prefs = agentPrefs,
@@ -1095,6 +1109,7 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
 
     AppRoute.Tools -> AppRoute.Tools
     AppRoute.WebToolsSettings -> AppRoute.WebToolsSettings
+    AppRoute.ToolTimeoutSettings -> AppRoute.ToolTimeoutSettings
 
     AppRoute.ImageGenSettings,
     AppRoute.ImageGenGallery,

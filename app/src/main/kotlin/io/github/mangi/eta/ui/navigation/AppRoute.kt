@@ -22,6 +22,9 @@ sealed interface AppRoute : NavKey {
     data object WebToolsSettings : AppRoute
 
     @Serializable
+    data object ToolTimeoutSettings : AppRoute
+
+    @Serializable
     data object ImageGenSettings : AppRoute
 
     @Serializable

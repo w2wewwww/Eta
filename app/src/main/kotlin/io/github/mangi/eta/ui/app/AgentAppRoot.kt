@@ -123,6 +123,7 @@ import io.github.mangi.eta.ui.screens.projects.ProjectEditorSheet
 import io.github.mangi.eta.ui.screens.projects.ProjectEmptyChatState
 import io.github.mangi.eta.ui.screens.settings.AssistantOverlaySettingsScreen
 import io.github.mangi.eta.ui.screens.settings.ConversationTitleSettingsScreen
+import io.github.mangi.eta.ui.screens.settings.ToolTimeoutSettingsScreen
 import io.github.mangi.eta.ui.screens.skills.AgentSkillsScreen
 import io.github.mangi.eta.ui.screens.subagent.SubagentSettingsScreen
 import io.github.mangi.eta.ui.screens.terminal.LinuxEnvironmentScreen
@@ -662,6 +663,9 @@ fun AgentAppRoot(
         }
         secondaryEntry<AppRoute.WebToolsSettings>(swipeDismiss, showTopBarBackButton) {
             WebToolsSettingsScreen(onBack = onPop)
+        }
+        secondaryEntry<AppRoute.ToolTimeoutSettings>(swipeDismiss, showTopBarBackButton) {
+            ToolTimeoutSettingsScreen(onBack = onPop)
         }
         secondaryEntry<AppRoute.ImageGenSettings>(swipeDismiss, showTopBarBackButton) {
             ImageGenSettingsScreen(
@@ -1875,6 +1879,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
 
     AppRoute.Tools,
     AppRoute.WebToolsSettings,
+    AppRoute.ToolTimeoutSettings,
     AppRoute.ImageGenSettings,
     AppRoute.ImageGenGallery,
     AppRoute.Skills,

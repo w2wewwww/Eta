@@ -193,14 +193,29 @@ internal class AgentLocalTools(
         guiControl?.close()
     }
 
-    override fun execute(toolCall: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
+    private val timedExecutor = AgentToolTimeoutExecutor(AgentModelClient.ToolExecutor(::executeWithControl))
+
+    override fun execute(toolCall: AgentModelClient.ToolCall): AgentModelClient.ToolResult = timedExecutor.execute(toolCall)
+
+    private fun executeWithControl(toolCall: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
+        AgentToolExecutionContext.throwIfCancelled()
         if (closed.get()) throw AgentRunCancelledException()
         val control = guiControl
-        return if (control != null && AgentToolRequirements.requiresGuiControl(toolCall.name)) {
-            control.withAction { generation -> executeLocal(toolCall, generation) }
-        } else {
-            executeLocal(toolCall, null)
+        val cancellation = AgentToolExecutionContext.onCancel {
+            // release() waits for an in-flight GUI action's finally block; never hands the screen
+            // to another session while the timed-out action is still using it.
+            if (AgentToolRequirements.requiresGuiControl(toolCall.name)) control?.release()
+            if (toolCall.name == "browser_use" && browserSessionRef.isInitialized()) {
+                browserSessionRef.value.interruptAgentAction(browserRunId)
+            }
         }
+        return try {
+            if (control != null && AgentToolRequirements.requiresGuiControl(toolCall.name)) {
+                control.withAction { generation -> executeLocal(toolCall, generation) }
+            } else {
+                executeLocal(toolCall, null)
+            }
+        } finally { cancellation.close() }
     }
 
     private fun executeLocal(
@@ -208,6 +223,7 @@ internal class AgentLocalTools(
         guiGeneration: Long?,
     ): AgentModelClient.ToolResult =
         runCatching {
+            AgentToolExecutionContext.throwIfCancelled()
             if (closed.get()) throw AgentRunCancelledException()
             val rawArgs = JSONObject(toolCall.argumentsJson.ifBlank { "{}" })
             val resolved = when (val resolution = AgentConsolidatedTools.resolve(toolCall.name, rawArgs)) {

@@ -25,6 +25,7 @@ class AppRouteSerializationTest {
             AppRoute.Terminal,
             AppRoute.Tools,
             AppRoute.WebToolsSettings,
+            AppRoute.ToolTimeoutSettings,
             AppRoute.ImageGenSettings,
             AppRoute.ImageGenGallery,
             AppRoute.Skills,

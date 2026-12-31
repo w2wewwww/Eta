@@ -698,7 +698,7 @@ internal class AgentBrowserSession(
         val waiter = LoadWaiter()
         currentLoadWaiter = waiter
         val timeout = args.optLong("timeout_ms", NAVIGATION_TIMEOUT_MS)
-            .coerceIn(500L, NAVIGATION_TIMEOUT_MS)
+            .coerceIn(500L, 86_400_000L)
         val generation = navigationGeneration.incrementAndGet()
         callOnMain {
             requireActiveOperation(epoch)
@@ -1524,7 +1524,7 @@ internal class AgentBrowserSession(
         val state = args.optString("state", "visible").trim().lowercase(Locale.ROOT)
             .takeIf { it in setOf("visible", "hidden", "enabled", "present", "absent") }
             ?: throw BrowserFailure("INVALID_ARGUMENT", "state 仅支持 visible、hidden、enabled、present 或 absent")
-        val timeout = args.optLong("timeout_ms", 6_000L).coerceIn(500L, 30_000L)
+        val timeout = args.optLong("timeout_ms", 6_000L).coerceIn(500L, 86_400_000L)
         val stableMs = args.optLong("stable_ms", 0L).coerceIn(0L, 3_000L)
         val deadline = System.currentTimeMillis() + timeout
         var matchedSince: Long? = null
@@ -1567,7 +1567,7 @@ internal class AgentBrowserSession(
     private fun waitForSelector(args: JSONObject): BrowserToolResult {
         val view = requirePage()
         val selector = validatedSelector(args, required = true)!!
-        val timeout = args.optLong("timeout_ms", 5_000L).coerceIn(500L, 30_000L)
+        val timeout = args.optLong("timeout_ms", 5_000L).coerceIn(500L, 86_400_000L)
         val deadline = System.currentTimeMillis() + timeout
         var state = JSONObject().put("found", false).put("visible", false)
         while (System.currentTimeMillis() < deadline) {

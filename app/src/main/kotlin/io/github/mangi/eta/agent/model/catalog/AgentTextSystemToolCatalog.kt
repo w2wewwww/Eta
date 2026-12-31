@@ -173,7 +173,7 @@ internal object AgentTextSystemToolCatalog {
                                     "timeout_ms",
                                     JSONObject()
                                         .put("type", "integer")
-                                        .put("description", "最长等待时间，500 到 60000，默认 10000。")
+                                        .put("description", "最长等待时间（毫秒），500 到 86400000；省略时使用设置中的工具时限，显式指定较短等待仍生效。")
                                 )
                                 .put(
                                     "include_desc",
@@ -206,7 +206,7 @@ internal object AgentTextSystemToolCatalog {
                                     "timeout_ms",
                                     JSONObject()
                                         .put("type", "integer")
-                                        .put("description", "最长等待时间，500 到 60000，默认 10000。")
+                                        .put("description", "最长等待时间（毫秒），500 到 86400000；省略时使用设置中的工具时限，显式指定较短等待仍生效。")
                                 )
                         )
                         .put("required", JSONArray().put("package_name"))

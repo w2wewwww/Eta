@@ -34,11 +34,11 @@ internal object AgentTerminalToolCatalog {
                         .put("action", action("start", "list", "read", "wait", "stop"))
                         .put("command", text("start 要执行的完整命令。"))
                         .put("description", text("可选的简短任务说明，用于列表和完成通知。"))
-                        .put("timeout_ms", integer("start 的命令运行上限，默认 600000 毫秒；0 表示不设超时。"))
+                        .put("timeout_ms", integer("start 的命令运行上限（毫秒）；省略时使用设置中的 terminal_job 时限（初始 600000），0 表示不设超时。显式参数不改变已启动任务。"))
                         .put("job_id", text("start 或 list 返回的任务 ID；read、wait、stop 使用。"))
                         .put("active_only", bool("list 是否只返回运行中的任务，默认 true。"))
                         .put("max_bytes", integer("read 返回的日志尾部字节数，默认 16000，最多 65536；完整日志保存在 output_path。"))
-                        .put("wait_ms", integer("wait 最长等待毫秒数，默认 30000，最多 60000；等待超时不会停止命令。")),
+                        .put("wait_ms", integer("wait 最长等待毫秒数；省略时使用配置的工具时限，最大 86400000；等待超时不会停止命令。")),
                     "action",
                 ),
             ),
@@ -69,7 +69,7 @@ internal object AgentTerminalToolCatalog {
 
     private fun commandProperties(): JSONObject = executionProperties()
         .put("command", text("要执行的命令，使用实际环境支持的 Shell 语法。"))
-        .put("timeout_ms", integer("命令超时毫秒，默认 30000，最多 180000。超时会终止命令；会话命令超时也会关闭会话。"))
+        .put("timeout_ms", integer("命令超时毫秒；省略时使用设置中的 terminal 时限（初始 180000）。允许 1 到 86400000，且不超过已配置的单工具时限。超时会终止命令；会话命令超时也会关闭会话。"))
         .put("merge_stderr", bool("是否把 stderr 合并到 stdout，默认 false。"))
 
     private fun parameters(properties: JSONObject, vararg required: String): JSONObject = JSONObject()

@@ -375,12 +375,20 @@ internal class McpHttpClient(
         allowAuthRetry: Boolean = true,
     ): WireResponse {
         val sentToken = currentToken
-        val call = AgentHttpClient.client.newCall(request)
+        io.github.mangi.eta.agent.tool.AgentToolExecutionContext.throwIfCancelled()
+        val toolBudget = io.github.mangi.eta.agent.tool.AgentToolExecutionContext.timeoutMillis(0L)
+        val httpClient = if (toolBudget > 0L) {
+            AgentHttpClient.client.newBuilder()
+                .callTimeout(toolBudget, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(toolBudget, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        } else AgentHttpClient.client
+        val call = httpClient.newCall(request)
         synchronized(lifecycleLock) {
             check(!closed) { AppStrings.get(R.string.mcp_err_client_closed, "MCP 客户端已关闭") }
             check(activeCall == null) { AppStrings.get(R.string.mcp_err_client_busy, "MCP 客户端正在执行其他请求") }
             activeCall = call
         }
+        val toolCancellation = io.github.mangi.eta.agent.tool.AgentToolExecutionContext.onCancel(call::cancel)
         var retryWithToken: String? = null
         try {
             call.execute().use { response ->
@@ -425,6 +433,7 @@ internal class McpHttpClient(
                 return WireResponse(json, sessionId)
             }
         } finally {
+            toolCancellation.close()
             synchronized(lifecycleLock) {
                 if (activeCall === call) activeCall = null
             }

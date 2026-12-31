@@ -59,7 +59,9 @@ internal class BoundedRootCommandExecutor(
                 null
             } else ioPool.submit { process.outputStream.use { it.write(input) } }
             val completed = runCatching {
-                process.waitFor(timeoutMillis.coerceIn(500L, MAX_TIMEOUT_MS), TimeUnit.MILLISECONDS)
+                val configuredTimeout = io.github.mangi.eta.agent.tool.AgentToolExecutionContext
+                    .timeoutMillis(timeoutMillis.coerceIn(500L, MAX_TIMEOUT_MS))
+                process.waitFor(configuredTimeout.coerceIn(1L, 86_400_000L), TimeUnit.MILLISECONDS)
             }.getOrDefault(false)
             if (!completed) {
                 terminate(process)

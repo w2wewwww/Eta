@@ -307,7 +307,7 @@ internal object AgentBrowserToolCatalog {
                                 "timeout_ms",
                                 JSONObject()
                                     .put("type", "integer")
-                                    .put("description", "navigate、wait_for 或 wait_for_selector 的超时毫秒数。"),
+                                    .put("description", "navigate、wait_for 或 wait_for_selector 的超时毫秒数；省略时使用设置中的 browser_use 时限，显式较短等待仍生效。"),
                             ),
                     )
                     .put("required", JSONArray().put("action")),

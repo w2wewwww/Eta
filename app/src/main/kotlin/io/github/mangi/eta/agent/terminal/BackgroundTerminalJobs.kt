@@ -83,7 +83,7 @@ internal class BackgroundTerminalJobs(
     fun waitFor(id: String, timeoutMs: Long, isCancelled: () -> Boolean): String {
         resume()
         if (supervisor.findTask(id)?.commandTask != true) return failure("JOB_NOT_FOUND", "未找到后台命令")
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceIn(0, 60_000))
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceIn(0, 86_400_000))
         waitLock.withLock {
             while (supervisor.findTask(id)?.completedAt == null) {
                 if (isCancelled()) return failure("CANCELLED", "已取消等待；后台命令仍保留，可单独停止")
