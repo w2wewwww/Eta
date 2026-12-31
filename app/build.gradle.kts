@@ -94,7 +94,7 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // Keep the installed Eta applicationId for in-place upgrades; debug is a version label only.
             // 版本名带构建类型标记，设置页与 APK 文件名据此区分 Debug 包
             versionNameSuffix = "-debug" + buildMetadataSuffix
             // CI 或本地提供发布证书时复用固定签名，确保 Debug 包可连续覆盖安装
@@ -216,6 +216,7 @@ if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
             includeTestsMatching("*EtaMergedSchemaMigrationTest")
             includeTestsMatching("*EtaDatabaseMigrationTest")
             includeTestsMatching("*PrefsDefaultsTest")
+            includeTestsMatching("*AppPackageIdentityTest")
             includeTestsMatching("*AppRouteSerializationTest")
             includeTestsMatching("*AgentHttpClientTest")
             includeTestsMatching("*ReasoningCapabilityResolverTest")
