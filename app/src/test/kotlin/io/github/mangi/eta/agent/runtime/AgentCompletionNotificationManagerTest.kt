@@ -196,7 +196,7 @@ class AgentCompletionNotificationManagerTest {
         )
         val notification = activeNotifications().single().notification
         // 不泄露回复正文：内容仅为通用提示文案（资源缺失时回退代码内文案，两者都含"结果/完成"）。
-        val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT).orEmpty().toString()
+        val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         assertTrue(text.contains("结果") || text.contains("完成"))
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
     }
