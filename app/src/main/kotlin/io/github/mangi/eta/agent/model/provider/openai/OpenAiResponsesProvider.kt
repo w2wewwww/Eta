@@ -10,7 +10,7 @@ import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentModelFailure
 import io.github.mangi.eta.agent.model.provider.AgentModelRetryHints
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
-import io.github.mangi.eta.agent.model.provider.AuthorizedProviderHttp
+import io.github.mangi.eta.agent.model.provider.ProviderHttp
 import io.github.mangi.eta.agent.model.provider.EndpointKind
 import io.github.mangi.eta.agent.model.provider.ProtocolCompat
 import io.github.mangi.eta.agent.model.provider.ProviderCapabilities
@@ -49,7 +49,7 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
         onEvent(ProviderEvent.RequestStarted)
         val wire = requestJson(request)
         val httpRequest = buildHttpRequest(request, wire)
-        return AuthorizedProviderHttp.execute(
+        return ProviderHttp.execute(
             client = AgentHttpClient.modelClient(request.purpose),
             providerId = config.providerId,
             authMode = config.authMode,

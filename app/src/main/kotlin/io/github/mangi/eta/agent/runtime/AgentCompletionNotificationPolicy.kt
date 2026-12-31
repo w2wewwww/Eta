@@ -41,7 +41,8 @@ internal object AgentCompletionNotificationPolicy {
         if (!featureEnabled) return false
         if (operation != AgentRuntimeWire.OP_CHAT) return false
         if (!ok) return false
-        if (handoffSource == AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE) return false
+        if (handoffSource == AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE ||
+            handoffSource == AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE) return false
         if (etaInForeground) return false
         return if (handoffSource == null || handoffSource == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE) {
             !uiConversationId.isNullOrBlank()

@@ -67,6 +67,20 @@ class AgentCompletionNotificationPolicyTest {
     }
 
     @Test
+    fun mindPulseKeepsItsIndependentNotificationPolicy() {
+        assertTrue(!AgentCompletionNotificationPolicy.shouldNotify(
+            operation = AgentRuntimeWire.OP_CHAT,
+            ok = true,
+            handoffSource = AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE,
+            uiConversationId = null,
+            archiveSource = AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE,
+            archiveKey = "mind-result-1",
+            featureEnabled = true,
+            etaInForeground = false,
+        ))
+    }
+
+    @Test
     fun failedCancelledOrTimedOutResultsAreSuppressed() {
         assertTrue(
             !AgentCompletionNotificationPolicy.shouldNotify(

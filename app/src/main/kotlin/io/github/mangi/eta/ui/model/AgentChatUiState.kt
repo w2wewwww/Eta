@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.model
 
 import androidx.compose.runtime.Immutable
+import io.github.mangi.eta.agent.model.AgentContextReference
+import io.github.mangi.eta.agent.model.AgentExplicitSkillInvocation
 import io.github.mangi.eta.agent.model.AgentFileReference
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.runtime.UserQuestionAnswer
@@ -47,6 +49,12 @@ internal data class AgentChatUiState(
     val conversationCharacterId: String? = null,
     val conversationCharacterName: String? = null,
     val conversationCharacterAvatarPath: String? = null,
+    val proactiveLead: ProactiveConversationLeadUi? = null,
+    val quietDeskDispatches: List<ProactiveDispatchUi> = emptyList(),
+    val focusOverview: QuietDeskFocusOverviewUi = QuietDeskFocusOverviewUi(),
+    val proactiveCallbacks: ProactiveHomeCallbacks = ProactiveHomeCallbacks.Empty,
+    val composerState: ComposerUiState = ComposerUiState(),
+    val composerCallbacks: ComposerCallbacks = ComposerCallbacks.Empty,
 ) {
     val canCompactContext: Boolean get() = !isStreaming && messageEdit == null && history.any {
         !it.contextSummary && (it.role == "assistant" || it.role == "tool")
@@ -113,6 +121,17 @@ enum class CompactionOutcome(val wireValue: String) {
     }
 }
 
+/** 模型请求重试的结构化状态；配合 [SystemNoticeMessageUi.running] 区分重试中、已恢复与未恢复。 */
+@Immutable
+data class ModelRetryInfoUi(
+    val attempt: Int,
+    val maxAttempts: Int,
+    val delayMs: Int,
+    val reasonCode: String = "",
+    val scheduledAtEpochMs: Long = 0L,
+    val recovered: Boolean = false,
+)
+
 /** Eta 自己生成的消息只保存稳定状态码，展示时再按当前语言解析。 */
 @Immutable
 data class SystemNoticeMessageUi(
@@ -129,6 +148,7 @@ data class SystemNoticeMessageUi(
     val summaryText: String? = null,
     val coveredUserTurns: Int? = null,
     val compactionOutcome: CompactionOutcome? = null,
+    val retryInfo: ModelRetryInfoUi? = null,
 ) : AgentChatMessageUi
 
 @Immutable
@@ -191,7 +211,11 @@ data class ThinkingMessageUi(
     /** 与同一轮 assistant 回复关联的稳定消息 ID，便于编辑思考内容时同步上下文。 */
     val sourceMessageId: String = "",
     val isEdited: Boolean = false,
-) : AgentChatMessageUi
+) : AgentChatMessageUi {
+    /** 仅在流式进行中或存在非空白内容时视为可见思考，统一过滤空壳历史记录。 */
+    val isVisible: Boolean
+        get() = isStreaming || content.isNotBlank()
+}
 
 /**
  * 首页的 Run trace 入口卡片：展示 Agent 当前可调用的能力分组。
@@ -265,6 +289,8 @@ internal data class QueuedMessageUi(
     val pendingImages: List<PendingImageUi> = emptyList(),
     val pendingFileReferences: List<PendingFileReferenceUi> = emptyList(),
     val immediateInterrupt: Boolean = false,
+    val explicitSkills: List<AgentExplicitSkillInvocation> = emptyList(),
+    val contextReferences: List<AgentContextReference> = emptyList(),
 )
 
 enum class MessageEditKind {
@@ -283,6 +309,7 @@ data class MessageEditUiState(
     val preserveFollowingMessages: Boolean = false,
     val kind: MessageEditKind = MessageEditKind.UserPrompt,
     val historyMessageId: String = "",
+    val previousInlineTokens: List<ComposerInlineToken> = emptyList(),
 )
 
 /** 角色对话在界面上的身份投影；普通对话返回 null。 */

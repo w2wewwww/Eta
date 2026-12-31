@@ -9,7 +9,7 @@ import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentModelFailure
 import io.github.mangi.eta.agent.model.provider.AgentModelRetryHints
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
-import io.github.mangi.eta.agent.model.provider.AuthorizedProviderHttp
+import io.github.mangi.eta.agent.model.provider.ProviderHttp
 import io.github.mangi.eta.agent.model.provider.CustomBodyFilter
 import io.github.mangi.eta.agent.model.provider.EndpointKind
 import io.github.mangi.eta.agent.model.provider.OpenAiChatCacheControlFormat
@@ -47,7 +47,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
     override val capabilities: ProviderCapabilities =
         ProviderCapabilities(
             endpoint = EndpointKind.CHAT_COMPLETIONS,
-            toolResultImages = false,
+            toolResultImages = true,
         )
 
     override fun complete(
@@ -78,7 +78,13 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             }
             .build()
 
-        val requestJson = buildRequestJson(config, request.messages, request.effectiveTools, request.purpose).apply {
+        val requestJson = buildRequestJson(
+            config = config,
+            messages = request.messages,
+            tools = request.effectiveTools,
+            purpose = request.purpose,
+            toolResultImages = request.toolResultImages,
+        ).apply {
             if (request.purpose == ProviderRequestPurpose.COMPACTION) {
                 if (optJSONArray("tools")?.length()?.let { it > 0 } == true) {
                     put("tool_choice", "none")
@@ -106,7 +112,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
 
         runController.throwIfCancelled()
         onEvent(ProviderEvent.RequestStarted)
-        return AuthorizedProviderHttp.execute(
+        return ProviderHttp.execute(
             client = AgentHttpClient.modelClient(request.purpose),
             providerId = config.providerId,
             authMode = config.authMode,
@@ -158,6 +164,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         messages: List<AgentMessage>,
         tools: List<AgentToolDefinition> = emptyList(),
         purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
+        toolResultImages: Map<String, List<AgentModelClient.ModelImage>> = emptyMap(),
     ): JSONObject {
         val compat = ProtocolCompat.openAiChat(config)
         val targetOrigin = ProtocolCompat.replayOrigin(EndpointKind.CHAT_COMPLETIONS, config)
@@ -167,6 +174,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             supportsImages = config.supportsImageInput,
             compat = compat,
             normalizeContent = config.effectiveNormalizeChatContent,
+            toolResultImages = toolResultImages,
         )
         val wireTools = tools.toOpenAiJsonArray(OpenAiToolSchema::normalize)
         if (compat.cacheControlFormat == OpenAiChatCacheControlFormat.ANTHROPIC) {
