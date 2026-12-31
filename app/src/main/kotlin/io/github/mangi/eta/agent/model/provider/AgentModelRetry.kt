@@ -62,10 +62,14 @@ internal class AgentModelRetry(
                     classified.parameterProbe -> parameterProbeRetries.coerceAtLeast(0)
                     else -> classified.retryLimit
                 }
-                val effectiveRetryLimit = failureLimit?.let { minOf(retryLimit, it) } ?: retryLimit
+                // Both policies spend the same global budget. The official UI shows global
+                // attempts, so the cap must include retries already spent on other failures.
+                val effectiveRetryLimit = failureLimit?.let {
+                    minOf(retryLimit, retries + (it - limitedCount).coerceAtLeast(0))
+                } ?: retryLimit
                 val failureLimitReached = failureLimit?.let { limitedCount >= it } == true
                 if (retries >= retryLimit || failureLimitReached) {
-                    val attempts = if (failureLimitReached) limitedCount else retries
+                    val attempts = retries
                     if (attempts == 0) throw classified
                     throw AgentModelFailure(
                         classified.code, false,
@@ -117,7 +121,7 @@ internal class AgentModelRetry(
     }
 
     companion object {
-        internal const val MAX_RETRIES = 8
+        internal const val MAX_RETRIES = Prefs.DEFAULT_MODEL_REQUEST_RETRIES
         private const val BASE_DELAY_MS = 2_000L
         private const val MAX_DELAY_MS = 30_000L
         private const val RATE_LIMIT_BASE_DELAY_MS = 30_000L

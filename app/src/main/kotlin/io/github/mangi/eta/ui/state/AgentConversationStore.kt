@@ -680,19 +680,18 @@ internal object AgentConversationStore {
                 type = TYPE_SYSTEM_NOTICE,
                 content = code.wireValue,
                 // 系统通知复用空闲的 argumentsSummary 列持久化结构化状态（压缩摘要 / 重试计数），无需数据库迁移。
-                argumentsSummary = when (code) {
+                argumentsSummary = io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.encode(when (code) {
                     SystemNoticeCode.ContextCompaction ->
                         encodeCompactionPayload(summaryText, coveredUserTurns, compactionOutcome)
                     SystemNoticeCode.ModelRetry ->
                         encodeRetryPayload(retryInfo)
                     else -> null
-                },
-                resultSummary = buildString {
-                    append(detail.orEmpty())
-                    upstreamError?.takeIf(String::isNotBlank)?.let {
-                        append("\n\n上游原始错误：\n").append(it)
-                    }
-                }.takeIf(String::isNotBlank),
+                }, io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(
+                    detail, upstreamError = upstreamError,
+                ).upstreamError),
+                resultSummary = io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(
+                    detail, upstreamError = upstreamError,
+                ).detail,
                 contextTokens = contextTokens ?: tokensBefore ?: if (code == SystemNoticeCode.ContextCompaction) null else usage?.contextTokens,
                 inputTokens = usage?.inputTokens,
                 outputTokens = usage?.outputTokens,
@@ -826,10 +825,14 @@ internal object AgentConversationStore {
                 } else {
                     null
                 }
+                val diagnostic = io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(
+                    resultSummary, argumentsSummary,
+                )
                 SystemNoticeMessageUi(
                     id = id,
                     code = code,
-                    detail = resultSummary,
+                    detail = diagnostic.detail,
+                    upstreamError = diagnostic.upstreamError,
                     contextTokens = if (storedBefore != null || (code != SystemNoticeCode.ContextCompaction && noticeUsage != null)) {
                         null
                     } else {

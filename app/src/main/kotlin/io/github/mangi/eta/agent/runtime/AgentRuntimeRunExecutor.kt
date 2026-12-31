@@ -768,7 +768,7 @@ internal class AgentRuntimeRunExecutor(
             cancelled = runController.isCancelled || throwable is AgentRunCancelledException
             val timeoutFailure = runController.timeoutFailure
             val modelFailure = throwable as? AgentModelExecutionException
-            val requestFailure = generateSequence<Throwable>(modelFailure?.cause) { it.cause }
+            val requestFailure = generateSequence<Throwable>(throwable) { it.cause }
                 .filterIsInstance<AgentModelFailure>()
                 .firstOrNull()
             val message = when {
@@ -783,13 +783,12 @@ internal class AgentRuntimeRunExecutor(
             if (cancelled) {
                 AndroidAgentLogger.info("Agent runtime stopped")
             } else {
-                val displayFailure = requestFailure?.displayMessageWithUpstream() ?: message
                 AndroidAgentLogger.error(
                     "Agent runtime failed: type=${throwable.safeLogType()}, " +
                         "model_code=${requestFailure?.code.orEmpty()}, " +
                         "cause_type=${requestFailure?.cause?.safeLogType().orEmpty()}"
                 )
-                val event = AgentEvent.RunFailed(displayFailure)
+                val event = AgentEvent.RunFailed(message)
                 runCatching {
                     acceptEvent(
                         session,

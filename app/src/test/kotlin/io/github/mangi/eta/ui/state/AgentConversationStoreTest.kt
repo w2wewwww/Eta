@@ -238,6 +238,33 @@ class AgentConversationStoreTest {
     }
 
     @Test
+    fun diagnosticsRoundTripSeparatelyFromOfficialNoticeDetails() = runBlocking {
+        val raw = "{\"error\":\"diagnostic-only\"}"
+        val notices = listOf(
+            SystemNoticeMessageUi("assistant-raw-1", SystemNoticeCode.RuntimeFailed, detail = "summary", upstreamError = raw),
+            SystemNoticeMessageUi("assistant-raw-retry-1", SystemNoticeCode.ModelRetry, detail = "retry summary", upstreamError = raw,
+                retryInfo = io.github.mangi.eta.ui.model.ModelRetryInfoUi(2, 8, 4000, "MODEL_TIMEOUT", recovered = true)),
+            SystemNoticeMessageUi("assistant-legacy-1", SystemNoticeCode.RuntimeFailed,
+                detail = "legacy summary\n\n上游原始错误：\nlegacy body"),
+        )
+        AgentConversationStore.save(context, "diagnostic", mapOf("diagnostic" to AgentChatHomeUiState(
+            messages = notices, input = "", isStreaming = false, thinkingEnabled = false,
+        )), mapOf("diagnostic" to ""), mapOf("diagnostic" to 1L))
+        val rows = EtaDatabase.get(context).conversationDao().messages()
+        assertTrue(rows.none { it.resultSummary.orEmpty().contains("diagnostic-only") || it.resultSummary.orEmpty().contains("上游原始错误") })
+        val loaded = AgentConversationStore.load(context).conversationsById.getValue("diagnostic").messages
+            .filterIsInstance<SystemNoticeMessageUi>()
+        assertEquals(raw, loaded.single { it.id == "assistant-raw-1" }.upstreamError)
+        assertEquals("summary", loaded.single { it.id == "assistant-raw-1" }.detail)
+        val retry = loaded.single { it.id == "assistant-raw-retry-1" }
+        assertEquals(raw, retry.upstreamError)
+        assertEquals(2, retry.retryInfo!!.attempt)
+        assertTrue(retry.retryInfo!!.recovered)
+        assertEquals("legacy summary", loaded.single { it.id == "assistant-legacy-1" }.detail)
+        assertEquals("legacy body", loaded.single { it.id == "assistant-legacy-1" }.upstreamError)
+    }
+
+    @Test
     fun conversationModelBindingRoundTripsAndChangeAloneIsPersisted() = runBlocking {
         val user = UserMessageUi(id = "user-1", content = "你好")
         val base = AgentChatHomeUiState(

@@ -176,6 +176,94 @@ class AgentRunMessageProjectorTest {
     }
 
     @Test
+    fun nonSuccessfulHttpHeadersCannotMarkRetryRecovered() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        val messages = projector.applyEvent("headers", AgentEvent.ModelRetryScheduled(1, 1, 8, 2_000, "MODEL_TIMEOUT"), emptyList())
+        for (code in listOf(400, 401, 429, 500, 503)) {
+            val unchanged = projector.applyEvent("headers", AgentEvent.ProviderResponseStarted(2, code), messages)
+            assertSame(messages, unchanged)
+            assertTrue((unchanged.single() as SystemNoticeMessageUi).running)
+            assertFalse((unchanged.single() as SystemNoticeMessageUi).retryInfo!!.recovered)
+        }
+        val recovered = projector.applyEvent("headers", AgentEvent.ProviderResponseStarted(2, 200), messages).single() as SystemNoticeMessageUi
+        assertFalse(recovered.running)
+        assertTrue(recovered.retryInfo!!.recovered)
+    }
+
+    @Test
+    fun failureAfterResponseHeadersSettlesSameRetryAsUnrecovered() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        var messages = projector.applyEvent("broken-stream", AgentEvent.ModelRetryScheduled(1, 1, 8, 2_000, "MODEL_TIMEOUT"), emptyList())
+        messages = projector.applyEvent("broken-stream", AgentEvent.ProviderResponseStarted(2, 200), messages)
+        assertTrue((messages.single() as SystemNoticeMessageUi).retryInfo!!.recovered)
+        messages = projector.applyEvent("broken-stream", AgentEvent.RunFailed("stream failed"), messages)
+        val retry = messages.filterIsInstance<SystemNoticeMessageUi>().single()
+        assertFalse(retry.running)
+        assertFalse(retry.retryInfo!!.recovered)
+    }
+
+    @Test
+    fun terminalResultSettlesRetryWithoutExtraNodeOrLossOfRawDiagnostic() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        val raw = "{\"error\":\"upstream-body\"}"
+        val messages = projector.applyEvent("terminal", AgentEvent.ModelRetryScheduled(1, 1, 8, 2_000, "MODEL_TIMEOUT", raw), emptyList())
+        val result = AgentRunMessageProjector.applyResult("terminal", messages, "", SystemNoticeCode.RuntimeFailed,
+            "clean summary", upstreamError = raw)
+        val retry = result.filterIsInstance<SystemNoticeMessageUi>().single { it.code == SystemNoticeCode.ModelRetry }
+        assertFalse(retry.running)
+        assertFalse(retry.retryInfo!!.recovered)
+        assertEquals(raw, retry.upstreamError)
+        val failed = result.filterIsInstance<SystemNoticeMessageUi>().single { it.code == SystemNoticeCode.RuntimeFailed }
+        assertEquals("clean summary", failed.detail)
+        assertEquals(raw, failed.upstreamError)
+        assertEquals(2, result.size)
+    }
+
+    @Test
+    fun terminalFailureDoesNotRewriteAnEarlierRecoveredWindow() {
+        val previous = SystemNoticeMessageUi("assistant-window-retry-1", SystemNoticeCode.ModelRetry,
+            running = false, retryInfo = io.github.mangi.eta.ui.model.ModelRetryInfoUi(1, 8, 2000, recovered = true))
+        val tools = listOf(previous, ToolActivityMessageUi("window-tool-2", "read_file", ToolActivityStatusUi.Success, "{}"))
+        assertSame(tools, AgentRunMessageProjector.finishModelRetries("window", tools, recovered = false))
+        val otherRun = listOf(SystemNoticeMessageUi("assistant-other-retry-1", SystemNoticeCode.ModelRetry,
+            running = true, retryInfo = io.github.mangi.eta.ui.model.ModelRetryInfoUi(1, 8, 2000)))
+        assertSame(otherRun, AgentRunMessageProjector.finishModelRetries("window", otherRun, recovered = false))
+    }
+
+    @Test
+    fun successfulEmptyResultAlsoSettlesTheModelRetry() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        val retrying = projector.applyEvent("empty", AgentEvent.ModelRetryScheduled(1, 1, 8, 2000, "MODEL_TIMEOUT"), emptyList())
+        val finished = AgentRunMessageProjector.applyResult("empty", retrying, "", SystemNoticeCode.EmptyResult)
+        val retry = finished.filterIsInstance<SystemNoticeMessageUi>().single { it.code == SystemNoticeCode.ModelRetry }
+        assertFalse(retry.running)
+        assertTrue(retry.retryInfo!!.recovered)
+    }
+
+    @Test
+    fun repeatedRetryEventCanEnrichDiagnosticsWithoutCreatingANewNode() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        val event = AgentEvent.ModelRetryScheduled(1, 1, 8, 2000, "HTTP_503")
+        val original = projector.applyEvent("enrich", event, emptyList())
+        val enriched = projector.applyEvent("enrich", event.copy(upstreamError = "raw-body"), original)
+        assertEquals(1, enriched.size)
+        assertEquals(original.single().id, enriched.single().id)
+        assertEquals("raw-body", (enriched.single() as SystemNoticeMessageUi).upstreamError)
+        assertSame(enriched, projector.applyEvent("enrich", event.copy(upstreamError = "raw-body"), enriched))
+    }
+
+    @Test
+    fun retryDiagnosticSurvivesMergingAnAttemptWithNoResponseBody() {
+        val projector = AgentRunMessageProjector { 1_000L }
+        val first = projector.applyEvent("diagnostic", AgentEvent.ModelRetryScheduled(1, 1, 8, 2000, "HTTP_503", "raw"), emptyList())
+        val next = projector.applyEvent("diagnostic", AgentEvent.ModelRetryScheduled(2, 2, 8, 4000, "MODEL_TIMEOUT"), first)
+        val retry = next.filterIsInstance<SystemNoticeMessageUi>().single()
+        assertEquals("raw", retry.upstreamError)
+        assertEquals(2, retry.retryInfo!!.attempt)
+        assertFalse(retry.detail.orEmpty().contains("raw"))
+    }
+
+    @Test
     fun runCompletionFinalizesUnclosedBlocksAndUnknownToolWithoutChangingOtherRuns() {
         val projector = AgentRunMessageProjector(nowElapsedRealtime = { 1_000L })
         val runId = "run-final"

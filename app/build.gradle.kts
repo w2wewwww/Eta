@@ -221,6 +221,16 @@ if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
             includeTestsMatching("*AgentHttpClientTest")
             includeTestsMatching("*ReasoningCapabilityResolverTest")
             includeTestsMatching("*OfficialModelCatalogTest")
+            includeTestsMatching("*AgentModelRetry*")
+            includeTestsMatching("*AgentModelFailureRecoveryTest")
+            includeTestsMatching("*OpenAiProviderRecoveryTest")
+            includeTestsMatching("*SystemNoticeDiagnosticCodecTest")
+            includeTestsMatching("*AgentRunMessageProjectorTest")
+            includeTestsMatching("*AgentConversationStoreTest")
+            includeTestsMatching("*AgentPendingResultRecoveryTest")
+            includeTestsMatching("*ConversationMarkdownExporterTest")
+            includeTestsMatching("*AgentChatFinalResultTest")
+            includeTestsMatching("*AgentRuntimeWireTest")
         }
     }
 }

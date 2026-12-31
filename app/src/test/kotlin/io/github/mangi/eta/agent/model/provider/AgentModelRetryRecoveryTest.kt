@@ -140,6 +140,45 @@ class AgentModelRetryRecoveryTest {
         assertEquals(4, snapshot.size)
     }
 
+    @Test
+    fun mixedTransientAndProbeFailuresReportOneConsistentAttemptBudget() {
+        var calls = 0
+        val events = mutableListOf<AgentEvent>()
+        val retry = AgentModelRetry(maxRetries = 10, parameterProbeRetries = 3) { _, _ -> }
+        val failure = assertThrows(AgentModelFailure::class.java) {
+            complete(retry, provider {
+                when (calls++) {
+                    0, 1 -> throw AgentModelFailure.http(503, "temporary")
+                    else -> throw ambiguous400()
+                }
+            }, events = events)
+        }
+        assertEquals(6, calls)
+        val retries = events.filterIsInstance<AgentEvent.ModelRetryScheduled>()
+        assertEquals(listOf(1, 2, 3, 4, 5), retries.map { it.attempt })
+        assertEquals(listOf(10, 10, 5, 5, 5), retries.map { it.maxAttempts })
+        assertTrue(retries.all { it.attempt <= it.maxAttempts })
+        assertTrue(failure.message.orEmpty().contains("已重试 5 次"))
+        assertFalse(failure.message.orEmpty().contains("上游原始错误"))
+        assertTrue(failure.upstreamRawResponse.orEmpty().contains("invalid_request_error"))
+    }
+
+    @Test
+    fun rawErrorsAreDiagnosticDataNotPartOfRetryEventLabelsOrLogs() {
+        var calls = 0
+        val raw = """{"error":{"message":"diagnostic-only-body"}}"""
+        val events = mutableListOf<AgentEvent>()
+        complete(AgentModelRetry(maxRetries = 2) { _, _ -> }, provider {
+            if (calls++ == 0) throw AgentModelFailure.http(503, raw)
+            response()
+        }, events = events)
+        val retry = events.filterIsInstance<AgentEvent.ModelRetryScheduled>().single()
+        assertEquals(raw, retry.upstreamError)
+        assertFalse(retry.displayMessage.contains("diagnostic-only-body"))
+        assertFalse(retry.toLogLine().contains("diagnostic-only-body"))
+        assertEquals(2, calls)
+    }
+
     private fun ambiguous400() = AgentModelFailure.http(400, """{"error":{"type":"invalid_request_error"}}""", true)
     private fun response() = ProviderResponse(AgentMessage.assistant(content = "recovered", rawStopReason = "stop"))
     private fun request() = ProviderRequest(

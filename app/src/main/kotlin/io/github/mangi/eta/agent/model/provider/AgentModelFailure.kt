@@ -33,16 +33,6 @@ internal class AgentModelFailure(
     val upstreamHttpStatus: Int?
         get() = httpStatus ?: (cause as? AgentModelFailure)?.upstreamHttpStatus
 
-    fun displayMessageWithUpstream(): String = buildString {
-        append(message.orEmpty())
-        val raw = upstreamRawResponse?.trim().orEmpty()
-        if (raw.isNotEmpty()) {
-            append("\\n\\n上游原始错误")
-            upstreamHttpStatus?.let { append("（HTTP ").append(it).append('）') }
-            append("：\\n").append(raw)
-        }
-    }
-
     fun withUpstreamResponse(raw: String, status: Int? = null): AgentModelFailure = AgentModelFailure(
         code = code,
         retryable = retryable,

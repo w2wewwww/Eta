@@ -142,6 +142,24 @@ class AgentPendingResultRecoveryTest {
     }
 
     @Test
+    fun outboxFailureSettlesRetryAndSeparatesLegacyRawError() {
+        val retry = SystemNoticeMessageUi("assistant-outbox-retry-1", SystemNoticeCode.ModelRetry,
+            running = true, retryInfo = io.github.mangi.eta.ui.model.ModelRetryInfoUi(1, 8, 2000))
+        val state = AgentChatUiState(messages = listOf(retry), input = "", isStreaming = true, thinkingEnabled = false)
+        val result = AgentRuntimeWire.RunResult("outbox", false, "", error = "summary\n\n上游原始错误：\nbody")
+        val recovered = AgentPendingResultRecovery.apply(state, "outbox", result, supplements = emptyList())
+        val messages = recovered.state.messages.filterIsInstance<SystemNoticeMessageUi>()
+        assertEquals(2, messages.size)
+        val settled = messages.single { it.code == SystemNoticeCode.ModelRetry }
+        assertFalse(settled.running)
+        assertFalse(settled.retryInfo!!.recovered)
+        val failed = messages.single { it.code == SystemNoticeCode.RuntimeFailed }
+        assertEquals("summary", failed.detail)
+        assertEquals("body", failed.upstreamError)
+        assertFalse(recovered.state.isStreaming)
+    }
+
+    @Test
     fun recoveryDoesNotMergeEarlierTextBlockIntoSameRoundFinalBlock() {
         val state = AgentChatUiState(
             messages = listOf(

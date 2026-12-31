@@ -188,9 +188,11 @@ internal class AgentRunMessageProjector(
             messages = messages,
             scheduledAtEpochMs = replayEpochMs ?: nowEpochMs(),
         )
-        is AgentEvent.ProviderResponseStarted -> markModelRetryRecovered(runId, messages)
+        is AgentEvent.ProviderResponseStarted -> if (event.httpCode in 200..299) {
+            markModelRetryRecovered(runId, messages)
+        } else messages
         is AgentEvent.RunFailed -> failRunningTools(
-            event.reason,
+            io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(event.reason).detail.orEmpty(),
             stopRunningModelRetries(runId, finalizeText(runId, finalizeThinking(runId, messages))),
         )
         is AgentEvent.AssistantReceived -> {
@@ -374,7 +376,8 @@ internal class AgentRunMessageProjector(
                     info.delayMs == event.delayMs &&
                     info.reasonCode == event.reasonCode &&
                     !info.recovered
-            } == true
+            } == true &&
+            (event.upstreamError.isBlank() || event.upstreamError == previous.upstreamError)
         ) {
             return finalized
         }
@@ -388,7 +391,8 @@ internal class AgentRunMessageProjector(
             id = targetId,
             code = SystemNoticeCode.ModelRetry,
             detail = event.displayMessage,
-            upstreamError = event.upstreamError.takeIf(String::isNotBlank),
+            upstreamError = event.upstreamError.takeIf(String::isNotBlank)
+                ?: previous?.takeIf { canMerge }?.upstreamError,
             running = true,
             retryInfo = ModelRetryInfoUi(
                 attempt = event.attempt,
@@ -439,35 +443,7 @@ internal class AgentRunMessageProjector(
     private fun stopRunningModelRetries(
         runId: String,
         messages: List<AgentChatMessageUi>,
-    ): List<AgentChatMessageUi> {
-        val prefix = "assistant-$runId-retry-"
-        if (messages.none {
-                it is SystemNoticeMessageUi &&
-                    it.code == SystemNoticeCode.ModelRetry &&
-                    it.id.startsWith(prefix) &&
-                    it.running
-            }
-        ) {
-            return messages
-        }
-        return messages.map { message ->
-            if (message is SystemNoticeMessageUi &&
-                message.code == SystemNoticeCode.ModelRetry &&
-                message.id.startsWith(prefix) &&
-                message.running
-            ) {
-                message.copy(running = false)
-            } else {
-                message
-            }
-        }
-    }
-
-    private fun AgentChatMessageUi.breaksRetryWindow(): Boolean =
-        this is UserMessageUi ||
-            this is ToolActivityMessageUi ||
-            this is ToolSummaryMessageUi ||
-            (this is SystemNoticeMessageUi && code == SystemNoticeCode.ContextCompaction)
+    ): List<AgentChatMessageUi> = finishModelRetries(runId, messages, recovered = false)
 
     fun startAssistantBlock(
         runId: String,
@@ -1055,6 +1031,25 @@ internal class AgentRunMessageProjector(
         "$runId-tool-$round-${toolCallId.ifBlank { "unknown" }}"
 
     companion object {
+        /** Shared terminal projection for live completion and recovered outbox results. */
+        fun finishModelRetries(
+            runId: String,
+            messages: List<AgentChatMessageUi>,
+            recovered: Boolean,
+        ): List<AgentChatMessageUi> {
+            val index = lastRetryIndex(runId, messages)
+            if (index < 0) return messages
+            val notice = messages[index] as SystemNoticeMessageUi
+            val sameWindow = messages.drop(index + 1).none { it.breaksRetryWindow() }
+            if (!notice.running && !sameWindow) return messages
+            val settled = notice.copy(
+                running = false,
+                retryInfo = notice.retryInfo?.copy(recovered = recovered),
+            )
+            if (settled == notice) return messages
+            return messages.mapIndexed { itemIndex, item -> if (itemIndex == index) settled else item }
+        }
+
         /**
          * 手动压缩 run 的结果与压缩事件共用同一条时间线标记：事件标记已携带压缩前后的
          * token 信息，成功时原样保留；仍在进行中、失败或事件缺失时才改写或补写。
@@ -1144,20 +1139,26 @@ internal class AgentRunMessageProjector(
             upstreamError: String? = null,
             pendingUsage: TokenUsageUi? = null,
         ): List<AgentChatMessageUi> {
-            val turnStartIndex = messages.indexOfLast { it is UserMessageUi }
-            val existingSegmentUsage = messages.indices.lastOrNull { index ->
+            val terminalMessages = finishModelRetries(
+                runId, messages, recovered = notice == null || notice == SystemNoticeCode.EmptyResult,
+            )
+            val diagnostic = io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(
+                detail, upstreamError = upstreamError,
+            )
+            val turnStartIndex = terminalMessages.indexOfLast { it is UserMessageUi }
+            val existingSegmentUsage = terminalMessages.indices.lastOrNull { index ->
                 index > turnStartIndex &&
-                    messages[index] is AgentMessageUi &&
-                    isAssistantMessageForRun(messages[index].id, runId) &&
-                    (messages[index] as AgentMessageUi).usage != null
-            }?.let { (messages[it] as AgentMessageUi).usage }
+                    terminalMessages[index] is AgentMessageUi &&
+                    isAssistantMessageForRun(terminalMessages[index].id, runId) &&
+                    (terminalMessages[index] as AgentMessageUi).usage != null
+            }?.let { (terminalMessages[it] as AgentMessageUi).usage }
 
-            val targetIndex = resultTargetIndex(runId, messages)
+            val targetIndex = resultTargetIndex(runId, terminalMessages)
             if (targetIndex < 0) {
-                val id = resultFallbackId(runId, messages)
+                val id = resultFallbackId(runId, terminalMessages)
                 val settledUsage = pendingUsage?.takeUnless { it.isEmpty } ?: existingSegmentUsage
                 val base = if (settledUsage != null && existingSegmentUsage != null) {
-                    messages.mapIndexed { index, message ->
+                    terminalMessages.mapIndexed { index, message ->
                         if (index > turnStartIndex &&
                             message is AgentMessageUi &&
                             isAssistantMessageForRun(message.id, runId) &&
@@ -1169,7 +1170,7 @@ internal class AgentRunMessageProjector(
                         }
                     }
                 } else {
-                    messages
+                    terminalMessages
                 }
                 return base + if (notice == null) {
                     AgentMessageUi(
@@ -1180,17 +1181,17 @@ internal class AgentRunMessageProjector(
                         usage = settledUsage,
                     )
                 } else {
-                    SystemNoticeMessageUi(id = id, code = notice, detail = detail, upstreamError = upstreamError, usage = settledUsage)
+                    SystemNoticeMessageUi(id = id, code = notice, detail = diagnostic.detail, upstreamError = diagnostic.upstreamError, usage = settledUsage)
                 }
             }
-            val target = messages[targetIndex] as AgentMessageUi
+            val target = terminalMessages[targetIndex] as AgentMessageUi
             val settledUsage = pendingUsage?.takeUnless { it.isEmpty } ?: target.usage ?: existingSegmentUsage
             val replacement = if (notice != null) {
-                SystemNoticeMessageUi(id = target.id, code = notice, detail = detail, upstreamError = upstreamError, usage = settledUsage)
+                SystemNoticeMessageUi(id = target.id, code = notice, detail = diagnostic.detail, upstreamError = diagnostic.upstreamError, usage = settledUsage)
             } else {
                 val round = target.id.assistantRound(runId)
                 val sameRoundBlocks = round?.let {
-                    messages.count { message -> message is AgentMessageUi && message.id.assistantRound(runId) == it }
+                    terminalMessages.count { message -> message is AgentMessageUi && message.id.assistantRound(runId) == it }
                 } ?: 0
                 target.copy(
                     content = if (sameRoundBlocks <= 1) content else target.content.ifBlank { content },
@@ -1199,7 +1200,7 @@ internal class AgentRunMessageProjector(
                     usage = settledUsage,
                 )
             }
-            return messages.mapIndexed { index, message ->
+            return terminalMessages.mapIndexed { index, message ->
                 when {
                     index == targetIndex -> replacement
                     settledUsage != null &&
@@ -1322,3 +1323,7 @@ internal fun AgentTokenUsage.toUi(): TokenUsageUi =
         decodeMs = decodeMs,
         decodeTokens = decodeTokens,
     )
+
+private fun AgentChatMessageUi.breaksRetryWindow(): Boolean =
+    this is UserMessageUi || this is ToolActivityMessageUi || this is ToolSummaryMessageUi ||
+        (this is SystemNoticeMessageUi && code == SystemNoticeCode.ContextCompaction)

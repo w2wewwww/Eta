@@ -326,13 +326,11 @@ internal fun ChatMessageItem(
                                 },
                             ),
                         )
-                        message.detail?.takeIf(String::isNotBlank)?.let { detail ->
+                        io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec
+                            .decode(message.detail, upstreamError = message.upstreamError)
+                            .detail?.takeIf(String::isNotBlank)?.let { detail ->
                             append("\n\n")
                             append(detail)
-                        }
-                        message.upstreamError?.takeIf(String::isNotBlank)?.let { raw ->
-                            append("\n\n上游原始错误：\n")
-                            append(raw)
                         }
                     },
                     renderMarkdown = false,

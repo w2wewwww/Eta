@@ -70,8 +70,12 @@ internal object AgentPendingResultRecovery {
             .filterIsInstance<SystemNoticeMessageUi>()
             .lastOrNull { it.id == interruptedNoticeId(runId) }
             ?.usage
-        val messagesWithResult = stateWithSupplements.messages
-            .filterNot { it is SystemNoticeMessageUi && it.id == interruptedNoticeId(runId) }
+        val diagnostic = io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec.decode(
+            result.error, upstreamError = result.upstreamError,
+        )
+        val messagesWithResult = AgentRunMessageProjector.finishModelRetries(
+            runId, stateWithSupplements.messages, recovered = result.ok,
+        ).filterNot { it is SystemNoticeMessageUi && it.id == interruptedNoticeId(runId) }
             .toMutableList()
             .also { messages ->
             val assistantIndex = AgentRunMessageProjector.resultTargetIndex(runId, messages, includeNotices = true)
@@ -110,8 +114,8 @@ internal object AgentPendingResultRecovery {
                 else -> SystemNoticeMessageUi(
                     id = resultId,
                     code = SystemNoticeCode.RuntimeFailed,
-                    detail = result.error,
-                    upstreamError = result.upstreamError,
+                    detail = diagnostic.detail,
+                    upstreamError = diagnostic.upstreamError,
                     usage = preservedUsage,
                 )
             }

@@ -293,6 +293,20 @@ class ConversationMarkdownExporterTest {
     }
 
     @Test
+    fun exportUsesOfficialSummaryWithoutLegacyOrStructuredRawErrors() {
+        val legacy = SystemNoticeMessageUi("legacy", SystemNoticeCode.RuntimeFailed,
+            detail = "clean-summary\n\n上游原始错误：\nprivate-body")
+        val modern = SystemNoticeMessageUi("modern", SystemNoticeCode.RuntimeFailed,
+            detail = "modern-summary", upstreamError = "private-modern-body")
+        val exported = ConversationMarkdownExporter.export("t", listOf(legacy, modern), labels)
+        assertTrue(exported.contains("clean-summary"))
+        assertTrue(exported.contains("modern-summary"))
+        assertFalse(exported.contains("private-body"))
+        assertFalse(exported.contains("private-modern-body"))
+        assertFalse(exported.contains("上游原始错误"))
+    }
+
+    @Test
     fun exportOmitsRecoveredModelRetryNotice() {
         val messages = listOf(
             UserMessageUi(id = "u1", content = "你好"),

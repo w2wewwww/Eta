@@ -137,7 +137,8 @@ internal object ConversationMarkdownExporter {
         } else {
             buildList {
                 add(labels.notice(code))
-                detail?.takeIf { it.isNotBlank() }?.let(::add)
+                io.github.mangi.eta.ui.model.SystemNoticeDiagnosticCodec
+                    .decode(detail, upstreamError = upstreamError).detail?.let(::add)
             }.toBlockquote()
         }
 
