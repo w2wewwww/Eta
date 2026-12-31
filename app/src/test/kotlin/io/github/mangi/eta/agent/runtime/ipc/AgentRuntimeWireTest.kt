@@ -94,7 +94,12 @@ class AgentRuntimeWireTest {
             ),
         )
         val bundle = AgentRuntimeWire.toLegacyBundle(request)
-        assertEquals(request, AgentRuntimeWire.runRequestFromBundle(bundle))
+        // Official IPC materializes a missing effort from the legacy thinking flag.
+        // Identity/retry fields must round-trip while that existing normalization stays intact.
+        val canonical = request.copy(config = request.config.copy(
+            reasoningEffort = request.config.effectiveReasoningEffort,
+        ))
+        assertEquals(canonical, AgentRuntimeWire.runRequestFromBundle(bundle))
         bundle.remove("normalize_chat_content")
         bundle.remove("normalize_chat_content_override")
         bundle.remove("stream_chat_completions")
@@ -122,7 +127,12 @@ class AgentRuntimeWireTest {
             ),
         )
         val bundle = AgentRuntimeWire.toLegacyBundle(request)
-        assertEquals(request, AgentRuntimeWire.runRequestFromBundle(bundle))
+        // Official IPC materializes a missing effort from the legacy thinking flag.
+        // Identity/retry fields must round-trip while that existing normalization stays intact.
+        val canonical = request.copy(config = request.config.copy(
+            reasoningEffort = request.config.effectiveReasoningEffort,
+        ))
+        assertEquals(canonical, AgentRuntimeWire.runRequestFromBundle(bundle))
 
         bundle.remove("model_request_retries")
         bundle.remove("model_parameter_probe_retries")

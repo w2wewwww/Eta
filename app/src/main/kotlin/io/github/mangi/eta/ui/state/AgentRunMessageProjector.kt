@@ -699,6 +699,11 @@ internal class AgentRunMessageProjector(
     ): List<AgentChatMessageUi> {
         // 定稿时裁掉尾部空白：模型输出常以换行收尾，Markdown 渲染会把每个尾部
         // 换行节点变成一段固定间距，在正文与后续工具卡片之间形成莫名的空行。
+        val needsFinalizing = messages.any { message ->
+            message is AgentMessageUi && isAssistantMessageForRound(message.id, runId, round) &&
+                (message.isStreaming || !message.renderMarkdown || message.content != message.content.trimEnd())
+        }
+        if (!needsFinalizing) return messages
         return messages.map { message ->
             if (message is AgentMessageUi && isAssistantMessageForRound(message.id, runId, round)) {
                 message.copy(
